@@ -97,6 +97,42 @@ end
     EventLoom.resume(target, n)
 end
 
+# Activities for the tests below
+@activity serving(customer, idle; slow = 2) begin
+    @start begin
+        teller = pop!(idle)
+        note("$teller starts $customer")
+    end
+    @duration teller == "Sue" ? 1 : slow
+    @stop begin
+        note("$teller stops $customer")
+        push!(idle, teller)
+    end
+end
+@activity pause(d = 0) begin @duration d end
+@activity onlystop(xs...; k) begin
+    @duration 1
+    @stop note("stopped $xs $k")
+end
+@activity chain(i) begin
+    @duration 1.0
+    @stop begin
+        note("link $i")
+        i == 3 && stop_simulation(true)
+        @schedule now chain(i + 1)
+    end
+end
+@activity returning() begin
+    @start begin
+        return 1
+    end
+    @duration 1
+end
+@activity waiting() begin
+    @start EventLoom.request(EventLoom.Resource(1))
+    @duration 1
+end
+
 # Processes for the Variable tests below
 using EventLoom: Variable
 @process stepper(v) begin              # v is 0 for t in [0, 5), 10 for [5, 10)
@@ -418,9 +454,113 @@ end
         @test_throws ArgumentError @macroexpand @process f(::Int) begin 1 end
     end
 
-    @testset "@activity says it isn't supported" begin
-        @test_throws ArgumentError @macroexpand EventLoom.@activity f(x) begin 1 end
-        @test_throws ArgumentError @macroexpand EventLoom.@activity
+    @testset "@activity runs its start, then its stop after its duration" begin
+        empty!(RUN)
+        idle = ["Tom", "Sue"]
+        a = serving("Ann", idle)
+        @test a isa Activity && a isa EventLoom.ActiveElement
+        @test a.name == "serving(Ann, [\"Tom\", \"Sue\"]; slow=2)"
+        @test isempty(RUN)                          # creating it runs nothing
+        @simulation begin
+            @schedule at 0.0 a
+            @schedule at 1.0 serving("Bob", idle; slow = 3)
+            start_simulation()
+        end
+        # The duration depends on the teller the start picked, and each
+        # activity keeps its own teller
+        @test RUN == ["0.0: Sue starts Ann", "1.0: Tom starts Bob",
+                      "1.0: Sue stops Ann", "4.0: Tom stops Bob"]
+        @test idle == ["Sue", "Tom"]
+    end
+
+    @testset "@activity sections can be left out" begin
+        @simulation begin
+            @schedule in 1.0 pause(2.0)
+            start_simulation()
+            @test current_time() == 3.0
+            @schedule now pause()                   # a default argument, 0
+            start_simulation()
+            @test current_time() == 3.0
+        end
+        empty!(RUN)
+        @simulation begin
+            @schedule immediate onlystop(1, 2; k = 3)
+            start_simulation(until = 0.5)
+            @test isempty(RUN)
+            start_simulation()
+        end
+        @test RUN == ["1.0: stopped (1, 2) 3"]
+    end
+
+    @testset "activities can start others, and stop the simulation" begin
+        empty!(RUN)
+        status = @simulation begin
+            @schedule at 0.0 chain(1)
+            start_simulation()
+        end
+        @test RUN == ["1.0: link 1", "2.0: link 2", "3.0: link 3"]
+        @test status === true
+    end
+
+    @testset "activities explain their errors" begin
+        failure(activity) = try
+            @simulation begin
+                @schedule at 0.0 activity
+                start_simulation()
+            end
+        catch e
+            e.task.exception
+        end
+        for d in (-1.0, NaN, "long", nothing)
+            e = failure(pause(d))
+            @test e isa ArgumentError && occursin("duration of Activity pause", e.msg)
+        end
+        e = failure(returning())
+        @test e isa ErrorException && occursin("return can't be used", e.msg)
+        # An activity isn't a process, so it can't wait
+        @test failure(waiting()) isa ErrorException
+    end
+
+    @testset "tracing shows an activity's start and stop" begin
+        out = mktemp() do path, io
+            redirect_stdout(io) do
+                @simulation begin
+                    current_trace!(true)
+                    @schedule at 0.0 pause(1.5)
+                    start_simulation()
+                end
+            end
+            close(io)
+            read(path, String)
+        end
+        @test out == "    0.000: Activity pause(1.5) start\n" *
+                     "    1.500: Activity pause(1.5) stop\n"
+    end
+
+    @testset "@activity rejects bad input" begin
+        @test_throws ArgumentError @macroexpand @activity f begin @duration 1 end
+        @test_throws ArgumentError @macroexpand @activity f(x) x + 1
+        @test_throws ArgumentError @macroexpand @activity f(x) begin 1 end
+        @test_throws ArgumentError @macroexpand @activity f(x) begin end
+        @test_throws ArgumentError @macroexpand @activity f(x) begin
+            @start x
+            @stop x
+        end
+        @test_throws ArgumentError @macroexpand @activity f(x) begin
+            @stop x
+            @duration x
+        end
+        @test_throws ArgumentError @macroexpand @activity f(x) begin
+            @duration x
+            @duration x
+        end
+        @test_throws ArgumentError @macroexpand @activity f(x) begin
+            @duration
+        end
+        @test_throws ArgumentError @macroexpand @activity f(x) begin
+            @finish x
+            @duration x
+        end
     end
 
     @testset "@simulation runs the body in a new simulation" begin
@@ -1495,8 +1635,8 @@ end
 
     @testset "exports" begin
         expected = Set(Symbol.([
-            "@event", "@process", "@schedule", "@simulation", "@with_resource",
-            "Event", "Process", "Simulation",
+            "@event", "@activity", "@process", "@schedule", "@simulation",
+            "@with_resource", "Event", "Activity", "Process", "Simulation",
             "start_simulation", "stop_simulation", "current_time",
             "current_trace", "current_trace!",
             "work", "hold", "suspend", "interrupt", "resume",

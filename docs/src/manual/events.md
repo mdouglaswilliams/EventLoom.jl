@@ -84,5 +84,5 @@ end
 ```
 
 Events suit things that take no time, such as an arrival. For something that
-takes time, such as a customer being served, a [process](processes.md) is
-usually simpler.
+takes time, such as a customer being served, an [activity](activities.md) or a
+[process](processes.md) is usually simpler.

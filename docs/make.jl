@@ -25,6 +25,7 @@ makedocs(
         "Background" => "background.md",
         "Manual" => [
             "Events and scheduling" => "manual/events.md",
+            "Activities" => "manual/activities.md",
             "Processes" => "manual/processes.md",
             "Resources" => "manual/resources.md",
             "Statistics and plotting" => "manual/statistics.md",

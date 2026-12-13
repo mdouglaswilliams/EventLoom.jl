@@ -12,17 +12,18 @@
 
 """
 EventLoom is a package for discrete-event simulation. A model is built from events, which
-happen at an instant, and processes, which run over simulated time and are written as
-ordinary sequential code. EventLoom:
+happen at an instant, activities, which have a start, a duration and a stop, and processes,
+which run over simulated time and are written as ordinary sequential code. EventLoom:
 
-- Schedules events and processes on a simulated clock, in a repeatable order.
+- Schedules events, activities and processes on a simulated clock, in a repeatable order.
 - Lets processes wait, share resources, and interrupt and resume each other.
 - Collects statistics and histories of resources and variables as a simulation runs, and
   plots the histories when Plots.jl is loaded.
 - Runs simulations within simulations, for example for Monte Carlo models.
 
-It supports event-based and process-based models, and mixtures of the two. It doesn't
-support activity-based or continuous models.
+It supports event-based, activity-based and process-based models, and mixtures of them. It
+doesn't support continuous models, or activities that start by themselves when a condition
+is met.
 
 EventLoom grew out of the [Racket Simulation Collection](https://planet.racket-lang.org/display.ss?package=simulation.plt&owner=williams),
 a combined discrete and continuous simulation engine for Racket (formerly known as PLT
@@ -46,8 +47,8 @@ using Printf: @printf
 # and internal machinery, which stays reachable as EventLoom.name.
 
 # Modelling
-export @event, @process, @schedule, @simulation, @with_resource
-export Event, Process, Simulation
+export @event, @activity, @process, @schedule, @simulation, @with_resource
+export Event, Activity, Process, Simulation
 
 # Running a simulation
 export start_simulation, stop_simulation, current_time, current_trace,

@@ -130,7 +130,8 @@ end
     @schedule now <expr>
     @schedule immediate <expr>
 
-Schedule an event or process, the value of `expr`, to run at the current time.
+Schedule an event, activity or process, the value of `expr`, to run at the
+current time.
 `now` runs it after everything already due now, and `immediate` runs it before
 them. See `@schedule at` below for the order of ties.
 
@@ -171,7 +172,7 @@ end
     @schedule at <time> <expr>
     @schedule in <delta> <expr>
 
-Schedule an event or process, the value of `expr`, to run at time `time`, or
+Schedule an event, activity or process, the value of `expr`, to run at time `time`, or
 `delta` time units from now. The time can't be earlier than the current time.
 Things scheduled for the same time run in the order they were scheduled.
 
@@ -391,13 +392,13 @@ function _run!(sim::Simulation, until::Float64)
         _listed!(element, nothing)   # off the list
         # Update the simulation time
         sim.time = notice.time
-        # If it is a simple event, execute the event
-        if element isa Event
+        # If it is a simple event, or an activity's start or stop, execute it
+        if element isa Event || element isa Activity || element isa ActivityStop
             if sim.trace
-                @printf("%9.3f: %s\n", sim.time, element)
+                @printf("%9.3f: %s\n", sim.time, _trace_name(element))
             end
             try
-                element.proc()
+                _occur!(element)
             catch e
                 e isa StopSimulation || rethrow()
                 _stopped!(e)
@@ -418,7 +419,7 @@ function _run!(sim::Simulation, until::Float64)
                 throw(err)
             end
         else
-            error("Event is not an Event or Process")
+            error("Event is not an Event, Activity or Process")
         end
         sim.notice = nothing
         sim.process = nothing
