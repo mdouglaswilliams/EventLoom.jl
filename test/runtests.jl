@@ -1248,6 +1248,127 @@ end
         @test_throws ArgumentError @macroexpand @accept c notacall begin 1 end
         @test_throws ArgumentError @macroexpand @send p notacall
     end
+
+    @testset "a Variable used in several simulations gathers all their data" begin
+        # One run after another: 0 for 2, 10 for 8, then 10 for 5, 30 for 5
+        v = Variable(0.0; history = true)
+        for (d, x, stop) in ((2.0, 10.0, 10.0), (5.0, 30.0, 10.0))
+            @simulation begin
+                @schedule at d Event("set", () -> (v.value = x))
+                @schedule at stop ping(stop)
+                start_simulation()
+            end
+        end
+        @test v.stats.n == 20.0
+        @test v.stats.mean ≈ (0 * 2 + 10 * 8 + 10 * 5 + 30 * 5) / 20
+        @test sum(v.history.durations) == 20.0
+
+        # A resource reused the same way: busy 2 of 10, then 8 of 10
+        r = Resource(1)
+        for d in (2.0, 8.0)
+            @simulation begin
+                @schedule at 0.0 shopper(r, "a", d)
+                @schedule at 10.0 ping(d)
+                start_simulation()
+            end
+        end
+        @test (r.allocated.stats.n, r.allocated.stats.mean) == (20.0, 0.5)
+
+        # In a nested simulation, the outer data carries on where it left off:
+        # 1 for 5 outside, 1 for 3 inside, then 1 for 5 outside
+        inner = Ref{Any}(nothing)
+        w = @simulation begin
+            w = Variable(1.0)
+            @schedule at 5.0 Event("nest", () -> @simulation begin
+                inner[] = Variable(2.0)
+                @schedule at 3.0 Event("touch", () -> (w.value = 1.0))
+                start_simulation()
+            end)
+            # Read outside, the inner variable has its 3 units, and no more
+            @schedule at 5.0 Event("read", () -> (inner[] = inner[].stats.n))
+            @schedule at 10.0 Event("touch", () -> (w.value = 1.0))
+            start_simulation()
+            w
+        end
+        @test inner[] == 3.0
+        @test w.stats.n == 13.0
+    end
+
+    @testset "a waiting process can't be scheduled or resumed" begin
+        attempt(f) = try f(); nothing catch e; e end
+        # Waiting for a resource: b is still served once, when a is done
+        empty!(RUN)
+        r = Resource(1)
+        errs = Any[]
+        @simulation begin
+            b = shopper(r, "b", 1.0)
+            @schedule at 0.0 shopper(r, "a", 10.0)
+            @schedule at 1.0 b
+            @schedule at 2.0 Event("wake", () -> begin
+                push!(errs, attempt(() -> @schedule now b))
+                push!(errs, attempt(() -> @schedule immediate b))
+                push!(errs, attempt(() -> @schedule at 3.0 b))
+                push!(errs, attempt(() -> @schedule in 1.0 b))
+                push!(errs, attempt(() -> SimEngine.resume(b, b.notice)))
+            end)
+            start_simulation()
+        end
+        @test length(errs) == 5
+        @test all(e -> e isa ArgumentError &&
+                       occursin("waiting for a resource", e.msg), errs)
+        @test RUN == ["0.0: a starts", "10.0: a ends", "10.0: b starts",
+                      "11.0: b ends"]
+        @test (length(r.queue), r.available.value) == (0, 1)
+
+        # Waiting for a reply, or for a message: the exchange still works
+        empty!(RUN)
+        empty!(errs)
+        @simulation begin
+            s = busyman()
+            k = knocker(s, 1.0)
+            d = doorman(Ref{Any}(nothing))
+            foreach(p -> (@schedule at 0.0 p), (s, k, d))
+            @schedule at 2.0 Event("wake", () -> begin
+                push!(errs, attempt(() -> @schedule now k))
+                push!(errs, attempt(() -> @schedule now d))
+            end)
+            start_simulation()
+        end
+        @test occursin("reply to a message", errs[1].msg)
+        @test occursin("waiting for a message", errs[2].msg)
+        @test RUN == ["10.0: busy done", "10.0: busy let in",
+                      "10.0: knocked, got nothing"]
+    end
+
+    @testset "a resume that fails changes nothing" begin
+        empty!(RUN)
+        out = Ref{Any}(nothing)
+        @simulation begin
+            p = sleeper()                       # works until 5
+            n = napper()                        # suspends itself
+            @schedule at 0.0 p
+            @schedule at 0.0 n
+            @schedule at 1.0 Event("resume", () -> begin
+                a = try SimEngine.resume(p, p.notice) catch e; e end
+                bad = Notice(-1.0, n)
+                b = try SimEngine.resume(n, bad) catch e; e end
+                out[] = (a, p.state, b, n.state, bad.time)
+            end)
+            start_simulation()
+        end
+        a, pstate, b, nstate, badtime = out[]
+        @test a isa ArgumentError && occursin("already scheduled", a.msg)
+        @test b isa ArgumentError && occursin("0 or more", b.msg)
+        @test (pstate, nstate, badtime) == (:working, :suspended, -1.0)
+        @test RUN == ["5.0: sleeper wakes"]
+    end
+
+    @testset "suspend outside a process explains the error" begin
+        err = @simulation begin
+            try suspend() catch e; e end
+        end
+        @test err == ErrorException("suspend must be called within a process")
+    end
 end
 
 # Plotting through the Plots extension. Plots is loaded here, after the tests

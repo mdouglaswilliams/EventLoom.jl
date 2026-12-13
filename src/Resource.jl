@@ -241,7 +241,7 @@ function release(resource::Resource)
         queued.granted = true
         decrement!(resource.queue_length, 1)
         allocate(resource, queued.process)
-        @schedule now queued.process
+        schedule_now(queued.process.notice)
     end
 end
 

@@ -39,6 +39,10 @@ simulation.
 - `resources::Base.IdSet{Any}`: the resources that have had processes queued
       in this simulation, so the run can find them at its end and
       [`interrupt`](@ref) can find a queued process
+- `started::UInt64`: a number that shows which of two simulations began to
+      run first, or 0 if it hasn't run
+- `left::Union{IdDict{Any, Float64}, Nothing}`: the time here when each
+      [`Variable`](@ref) that went on to another simulation left this one
 
 You should generally use [`@simulation`](@ref) to create and run a new
 simulation.
@@ -56,6 +60,8 @@ mutable struct Simulation
     status::Union{Nothing, Bool}
     error::Any
     resources::Base.IdSet{Any}       # Resource is defined later
+    started::UInt64
+    left::Union{IdDict{Any, Float64}, Nothing}
     Simulation() = new(false,                        # running
                        false,                        # trace
                        0.0,                          # time
@@ -67,7 +73,9 @@ mutable struct Simulation
                        Array{Function, 1}(undef, 0), # monitors
                        nothing,                      # status
                        nothing,                      # error
-                       Base.IdSet{Any}())            # resources
+                       Base.IdSet{Any}(),            # resources
+                       0,                            # started
+                       nothing)                      # left
 end
 
 # The current simulation is kept in a constant, typed Ref rather than a plain
@@ -166,6 +174,7 @@ function simulation(f::Function, sim::Simulation = Simulation())
         old_simulation = current_simulation()
         _set_current_simulation!(sim)
         sim.control_task = current_task()
+        sim.started == 0 && (sim.started = _next_seq())
         try
             f()
         finally

@@ -58,6 +58,10 @@ grow for as long as the simulation runs. For long runs that don't need plots,
 create the resource with `history = false`, for example
 `Resource(2, "tellers"; history = false)`, to keep the statistics only.
 
+Create a new resource for each run of a model, unless you want the statistics
+of all the runs together. If a run stops before every process has finished, a
+resource it used may still have units in use and processes in its queue.
+
 Here is a bank with two tellers and 100 customers. Service takes between 2 and
 10 time units, and customers arrive on average every 4:
 

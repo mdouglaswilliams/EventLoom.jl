@@ -135,6 +135,11 @@ end
 end
 ```
 
+Only a process that isn't waiting for something else can be woken this way.
+Scheduling a process that is working, has finished, or is waiting for a
+[resource](resources.md) or a [message](#Messages-between-processes) throws an
+`ArgumentError`.
+
 ## Messages between processes
 
 Processes can send each other messages with [`SimEngine.@send`](@ref) and
