@@ -355,7 +355,7 @@ domain-specific language embedded in Julia. The terms above map onto it like thi
 | Resource | A [`Resource`](@ref), which processes [`request`](@ref) and [`release`](@ref), and which records its queue and utilization |
 | Statistical analysis | [`Var`](@ref Variable)s and resources collect statistics as the simulation runs; [`print_stats`](@ref) and [`plot_history`](@ref) report them |
 | Monte Carlo runs | Repeated runs of a model, each in its own [`@simulation`](@ref) and with its own [`seed`](@ref) (see [Many runs](manual/running.md#Many-runs)) |
-| Communication between processes | Messages, sent with [`EventLoom.@send`](@ref) and accepted with [`EventLoom.@accept`](@ref) (see [Messages between processes](manual/processes.md#Messages-between-processes)) |
+| Communication between processes | Messages, sent with [`EventLoom.@send`](@ref) and accepted with [`EventLoom.@accept`](@ref) or [`EventLoom.@select`](@ref) (see [Messages between processes](manual/processes.md#Messages-between-processes)) |
 
 EventLoom supports all three approaches, and models can mix them:
 

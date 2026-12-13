@@ -293,6 +293,80 @@ end
 [Simple-Send-Accept.jl](../examples.md) uses messages to share a lock between
 ten processes.
 
+### Choosing between messages
+
+[`EventLoom.@select`](@ref) accepts one message of several kinds. Each branch
+starts with an `@accept`, and `@when` gives the condition for it. This store
+has room for 2 items, so it accepts `put` while there is room, and `take` while
+it has something to give:
+
+```@example processes
+using EventLoom: @select
+
+@process store(capacity) begin
+    items = []
+    while true
+        @select begin
+            @when length(items) < capacity begin
+                @accept caller put(item) begin
+                    push!(items, item)
+                end
+            end
+            @when !isempty(items) begin
+                @accept caller take() begin
+                    popfirst!(items)
+                end
+            end
+            begin
+                @accept caller close()
+                break
+            end
+        end
+    end
+    println(current_time(), ": the store closes")
+end
+
+@process maker(shop) begin
+    for item in ("cup", "plate", "bowl")
+        @send shop put(item)
+        println(current_time(), ": put the ", item)
+    end
+end
+
+@process taker(shop) begin
+    for _ in 1:3
+        work(1.0)
+        println(current_time(), ": took the ", @send shop take())
+    end
+    @send shop close()
+end
+
+@simulation begin
+    shop = store(2)
+    @schedule at 0.0 shop
+    @schedule at 0.0 maker(shop)
+    @schedule at 0.0 taker(shop)
+    start_simulation()
+end
+```
+
+The bowl has to wait until the cup has been taken. Both happen at 1.0: the store
+accepts `take` and then `put` without a pause, and the sender it accepted last
+continues first.
+
+- A branch without `@when`, such as the one for `close`, is always open.
+- The process takes the message that was sent first of those an open branch
+  accepts, and waits if there is none. The others stay in the queue.
+- The rest of the branch runs after the message has been accepted. It is part
+  of the process, so `break` leaves the loop here.
+- The conditions are checked once, when the process reaches `@select`, and not
+  again while it waits, unlike those of an [activity](activities.md). They
+  normally depend on the process's own variables, like `items`.
+- It is an error if no condition is true and every branch has one, because the
+  process would wait forever.
+
+[Select-Accept-Bounded-Buffer.jl](../examples.md) is a longer example.
+
 ## Errors in a process
 
 If an error escapes a process, the process ends and the simulation stops.

@@ -178,7 +178,7 @@ end
 
 
 # Processes for the message-passing tests below
-using EventLoom: @send, @accept
+using EventLoom: @send, @accept, @select
 @process sign_server(log) begin
     for _ in 1:2
         r = @accept c sign_of(x) begin
@@ -192,6 +192,77 @@ using EventLoom: @send, @accept
 end
 @process asks_sign(s, x, log) begin
     push!(log, @send s sign_of(x))
+end
+
+@process selector(capacity, log) begin
+    items = []
+    while true
+        @select begin
+            @when length(items) < capacity begin
+                @accept c put(x) begin
+                    push!(items, x)
+                    length(items)
+                end
+            end
+            @when !isempty(items) begin
+                @accept c take() begin
+                    popfirst!(items)
+                end
+            end
+        end
+    end
+end
+@process putting(s, xs, log) begin
+    for x in xs
+        n = @send s put(x)
+        push!(log, (current_time(), :put, x, n))
+    end
+end
+@process taking(s, n, gap, log) begin
+    for _ in 1:n
+        x = @send s take()
+        push!(log, (current_time(), :took, x))
+        work(gap)
+    end
+end
+@process chooser(log) begin
+    work(5.0)
+    done = 0
+    while true
+        value = @select begin
+            @accept c a()
+            begin
+                @accept c b()
+                push!(log, "b")
+                done += 1
+                "value b"
+            end
+            @when done == 2 begin
+                @accept c close()
+                break
+            end
+        end
+        if value isa Process            # the value of an @accept by itself
+            push!(log, "a")
+            done += 1
+            value = "value a"
+        end
+        push!(log, value)
+        hold(0.0)                       # let the sender go on first
+    end
+    push!(log, "closed")
+end
+@process sending(s, what, log) begin
+    what === :a ? (@send s a()) :
+    what === :b ? (@send s b()) : (@send s close())
+    push!(log, "sent $what")
+end
+@process one_branch(open) begin
+    @select begin
+        @when open begin
+            @accept c ping()
+        end
+    end
 end
 
 @process adder() begin
@@ -2530,6 +2601,89 @@ end
             start_simulation()
         end
         @test RUN == ["5.0: greets a", "5.0: greets b", "5.0: greets c"]
+    end
+
+    @testset "@select accepts the messages of its open branches" begin
+        # A store with room for 2: put waits while it is full, and take while
+        # it is empty
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 selector(2, log)
+            @schedule at 1.0 taking(s, 1, 1.0, log)
+            @schedule at 2.0 putting(s, 1:4, log)
+            @schedule at 5.0 taking(s, 4, 1.0, log)
+            start_simulation()
+            @test s.state === :accepting                # the last take waits
+            @test [m.name for m in s.queue] == [:take]
+        end
+        # It accepts a put and a take in a row, and the second sender goes first
+        @test log == [(2.0, :took, 1), (2.0, :put, 1, 1), (2.0, :put, 2, 1),
+                      (2.0, :put, 3, 2), (5.0, :put, 4, 2), (5.0, :took, 2),
+                      (6.0, :took, 3), (7.0, :took, 4)]
+    end
+
+    @testset "@select takes the message sent first, and runs its branch" begin
+        # Both branches are open when it gets to them at 5; b was sent first.
+        # A message no open branch accepts stays queued. Then the process goes
+        # on: break leaves the loop, and return would end the process
+        log = []
+        s = nothing
+        @simulation begin
+            s = @schedule at 0.0 chooser(log)
+            @schedule at 1.0 Event("close", () -> (@schedule now sending(s, :close, log)))
+            @schedule at 2.0 sending(s, :b, log)
+            @schedule at 3.0 sending(s, :a, log)
+            start_simulation()
+        end
+        @test s.state === :terminated
+        @test log == ["b", "value b", "sent b", "a", "value a", "sent a",
+                      "closed", "sent close"]
+    end
+
+    @testset "@select is interrupted and cancelled as @accept is" begin
+        log = []
+        note_ = Ref{Any}(nothing)
+        @simulation begin
+            s = @schedule at 0.0 selector(2, log)
+            @schedule at 1.0 snatch(s, note_)
+            @schedule at 2.0 putting(s, 1:1, log)
+            @schedule at 3.0 Event("back", () -> EventLoom.resume(s, note_[]))
+            @schedule at 4.0 Event("cancel", () -> cancel(s))
+            start_simulation()
+            @test s.state === :terminated
+        end
+        @test log == [(3.0, :put, 1, 1)]
+    end
+
+    @testset "@select explains its errors" begin
+        failure(open) = try
+            @simulation begin
+                @schedule at 0.0 one_branch(open)
+                start_simulation()
+            end
+            nothing
+        catch e
+            e.task.exception.exception
+        end
+        @test occursin("no @when condition is true", failure(false).msg)
+        @test failure(1) isa ArgumentError
+        @test_throws ArgumentError @macroexpand @select begin end
+        @test_throws ArgumentError @macroexpand @select begin
+            x = 1
+        end
+        @test_throws ArgumentError @macroexpand @select begin
+            @when true begin end
+        end
+        @test_throws ArgumentError @macroexpand @select begin
+            @when true
+        end
+        @test_throws ArgumentError @macroexpand @select begin
+            @accept c notacall
+        end
+        # The macros can also be called by their full names
+        @test (@macroexpand @select begin
+            EventLoom.@accept c ping()
+        end) isa Expr
     end
 
     @testset "interrupt takes a process out of an @accept wait" begin

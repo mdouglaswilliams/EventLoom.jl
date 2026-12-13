@@ -163,6 +163,142 @@ macro accept(caller::Symbol, sig, body)
 end
 
 """
+    _select(process::Process, names::Tuple, open::Tuple)
+
+Wait until a message that an open branch of [`@select`](@ref) accepts is in the
+queue of `process`, and return the number of that branch. `names` has the name
+of the message each branch accepts, and `open` the values of the conditions.
+The message stays in the queue, for the `@accept` in the branch to take.
+"""
+function _select(process::Process, names::Tuple, open::Tuple)
+    for value in open
+        value isa Bool ||
+            throw(ArgumentError("@select: a @when condition must be true or " *
+                                "false, got $value"))
+    end
+    any(open) ||
+        error("@select: no @when condition is true, so $(process.name) would " *
+              "wait forever")
+    # A new array each time, so processes never share their acceptors
+    process.acceptors = [Acceptor(name, nothing)
+                         for (name, isopen) in zip(names, open) if isopen]
+    while true
+        for message in process.queue, ndx in eachindex(names)
+            open[ndx] && names[ndx] === message.name && return ndx
+        end
+        process_state!(process, :accepting)
+        _pause!(process)
+    end
+end
+
+"Return whether `ex` calls the macro `name`, also as `EventLoom.name`."
+_is_macro(ex, name::Symbol) =
+    Meta.isexpr(ex, :macrocall) &&
+    (ex.args[1] === name || (Meta.isexpr(ex.args[1], :.) &&
+                             ex.args[1].args[end] == QuoteNode(name)))
+
+"""
+    _select_branches(body)
+
+Split the body of [`@select`](@ref) into its branches, each a tuple of the
+condition, the name of the message and the expression to run. Throw an
+`ArgumentError` for anything else in the body.
+"""
+function _select_branches(body)
+    branches = Tuple{Any, Symbol, Any}[]
+    exprs(ex) = Meta.isexpr(ex, :block) ?
+        filter(arg -> !(arg isa LineNumberNode), ex.args) : Any[ex]
+    for ex in exprs(body)
+        condition, branch = true, ex
+        if _is_macro(ex, Symbol("@when"))
+            # The arguments are the macro's name, a line number, and the rest
+            length(ex.args) == 4 ||
+                throw(ArgumentError("@select: @when takes a condition and a " *
+                                    "begin ... end block"))
+            condition, branch = ex.args[3:4]
+        end
+        lines = exprs(branch)
+        !isempty(lines) && _is_macro(lines[1], Symbol("@accept")) ||
+            throw(ArgumentError("@select: each branch must start with " *
+                                "@accept, given $ex"))
+        sig = length(lines[1].args) >= 4 ? lines[1].args[4] : nothing
+        Meta.isexpr(sig, :call) && sig.args[1] isa Symbol ||
+            throw(ArgumentError("@select: @accept needs a caller and a " *
+                                "signature such as add(x, y), given " *
+                                "$(lines[1])"))
+        push!(branches, (condition, sig.args[1], branch))
+    end
+    isempty(branches) &&
+        throw(ArgumentError("@select: the body needs at least one @accept"))
+    return branches
+end
+
+"""
+    @select begin
+        @when <condition> begin
+            @accept <caller> <signature> ...
+            <body>
+        end
+        ...
+    end
+
+Accept one message, of any of several kinds, and run the branch that accepts
+it. Each branch starts with an [`@accept`](@ref), with or without a body, and
+the rest of the branch runs after the message has been accepted. The value of
+`@select` is the value of the branch.
+
+A branch is open if its `condition` is true. A branch without `@when`, either
+an `@accept` by itself or a `begin ... end` block that starts with one, is
+always open. The process takes the message that was sent first of those an open
+branch accepts, or waits for one, as with `@accept`. Messages that no open
+branch accepts stay queued. If several open branches accept messages with the
+same name, the first one listed takes it.
+
+The conditions are checked once, when the process reaches `@select`, and not
+again while it waits, unlike the `@when` of an [`@activity`](@ref). They must
+be `true` or `false`, and normally depend on the process's own variables. It is
+an error if no branch is open, as the process would wait forever.
+
+The branches are part of the process, like those of an `if`, so they can change
+its variables, and leave a loop around `@select` with `break`.
+
+# Example
+```julia
+@process buffer(capacity) begin
+    items = []
+    while true
+        @select begin
+            @when length(items) < capacity begin
+                @accept caller put(item) begin
+                    push!(items, item)
+                end
+            end
+            @when !isempty(items) begin
+                @accept caller take() begin
+                    popfirst!(items)
+                end
+            end
+        end
+    end
+end
+```
+"""
+macro select(body)
+    branches = _select_branches(body)
+    conditions = [esc(condition) for (condition, _, _) in branches]
+    names = [QuoteNode(name) for (_, name, _) in branches]
+    # if ndx == 1 ... elseif ndx == 2 ... else the last one
+    chain = esc(branches[end][3])
+    for i in length(branches)-1:-1:1
+        chain = Expr(:if, :(ndx == $i), esc(branches[i][3]), chain)
+    end
+    quote
+        ndx = _select(current_process(), ($(names...),), ($(conditions...),))
+        $chain
+    end
+end
+
+"""
     _send(sender::Process, callee::Process, name::Symbol, args::Vector{Any})
 
 Put the message `name(args...)` in the queue of `callee`, wake `callee` if it

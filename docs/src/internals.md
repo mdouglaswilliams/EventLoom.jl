@@ -45,6 +45,7 @@ change.
 ```@docs
 @send
 @accept
+@select
 ```
 
 ## Queues
