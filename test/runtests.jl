@@ -832,8 +832,81 @@ end
             (first_run, (r.wait.stats.n, r.wait.stats.mean))
         end
         @test waits[1][1] == 3 && waits[1][2] ≈ 25 / 3 && waits[1][3] == 1
-        @test waits[2][1] == 3 && waits[2][2] ≈ 25 / 3  # c's wait isn't counted twice
+        # c's wait so far is replaced by its full wait, 20, not added to it
+        @test waits[2][1] == 3 && waits[2][2] ≈ 10.0
+        @test r.wait.history.data == [0.0, 10.0, 20.0]
+        @test r.wait.stats.max == 20.0
         @test RUN[end] == "30.0: c ends"
+    end
+
+    @testset "continuing a run replaces the waits so far, however often" begin
+        # a holds the unit until 10. b is still queued at each stop
+        for history in (true, false)
+            r = Resource(1; history)
+            seen = @simulation begin
+                @schedule at 0.0 shopper(r, "a", 10.0)
+                @schedule at 0.0 shopper(r, "b", 1.0)
+                @schedule at 4.0 halt(nothing)
+                @schedule at 7.0 halt(nothing)
+                map(1:4) do _                   # the fourth has nothing to run
+                    start_simulation()
+                    (r.wait.stats.n, r.wait.stats.max, r.wait.stats.sum,
+                     r.wait.value)
+                end
+            end
+            @test seen == [(2, 4.0, 4.0, 4.0), (2, 7.0, 7.0, 7.0),
+                           (2, 10.0, 10.0, 10.0), (2, 10.0, 10.0, 10.0)]
+            history && @test r.wait.history.data == [0.0, 10.0]
+        end
+    end
+
+    @testset "waits that end between two runs" begin
+        # b gets the unit while the run is stopped at 4, so its wait is 4
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 holder(r)
+            @schedule at 0.0 shopper(r, "b", 1.0)
+            @schedule at 4.0 halt(nothing)
+            start_simulation()
+            release(r)
+            start_simulation()
+        end
+        @test r.wait.history.data == [0.0, 4.0]
+        @test (r.wait.stats.n, r.wait.stats.max) == (2, 4.0)
+        # b is interrupted at 4 and resumed, to ask again at 6, when the unit
+        # is still taken: its wait is the whole time to 10
+        r = Resource(1)
+        @simulation begin
+            b = shopper(r, "b", 1.0)
+            @schedule at 0.0 shopper(r, "a", 10.0)
+            @schedule at 0.0 b
+            @schedule at 4.0 halt(nothing)
+            start_simulation()
+            notice = interrupt(b)
+            notice.time = 2.0
+            resume(b, notice)
+            start_simulation()
+        end
+        @test r.wait.history.data == [0.0, 10.0]
+    end
+
+    @testset "continuing a run keeps waits another simulation recorded" begin
+        r = Resource(1)
+        sim = Simulation()
+        @simulation sim begin
+            @schedule at 0.0 holder(r)
+            @schedule at 0.0 shopper(r, "x", 1.0)
+            @schedule at 5.0 halt(nothing)
+            start_simulation()
+        end
+        @simulation begin
+            @schedule at 0.0 shopper(r, "y", 1.0)
+            @schedule at 3.0 halt(nothing)
+            start_simulation()
+        end
+        @simulation sim start_simulation()
+        @test r.wait.history.data == [0.0, 5.0, 3.0]
+        @test r.wait.stats.n == 3
     end
 
     @testset "a resource used in two simulations records both runs' waits" begin
@@ -961,6 +1034,23 @@ end
         @test startswith(sprint(showerror, pe),
                          "ProcessError: process crasher() failed at time 2.0:\nboom")
         @test RUN == ["2.0: crashing"]          # the run stopped: no ping
+    end
+
+    @testset "an error in an event or process leaves the simulation stopped" begin
+        for failing in (EventLoom.Event("bad", () -> error("boom")), crasher())
+            empty!(RUN)
+            sim = Simulation()
+            @test_throws TaskFailedException @simulation sim begin
+                @schedule at 1.0 failing
+                @schedule at 5.0 ping(1)
+                start_simulation()
+            end
+            @test !sim.running
+            @test isnothing(sim.notice) && isnothing(sim.process)
+            # The rest can still be run
+            @simulation sim start_simulation()
+            @test sim.time == 5.0
+        end
     end
 
     @testset "outside a simulation, the error says so" begin

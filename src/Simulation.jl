@@ -39,6 +39,8 @@ simulation.
 - `resources::Base.IdSet{Any}`: the resources that have had processes queued
       in this simulation, so the run can find them at its end and
       [`interrupt`](@ref) can find a queued process
+- `pending_waits::Vector{Any}`: the waits recorded at the end of the last run
+      for processes still queued, so that continuing the run can replace them
 - `started::UInt64`: a number that shows which of two simulations began to
       run first, or 0 if it hasn't run
 - `left::Union{IdDict{Any, Float64}, Nothing}`: the time here when each
@@ -60,6 +62,7 @@ mutable struct Simulation
     status::Union{Nothing, Bool}
     error::Any
     resources::Base.IdSet{Any}       # Resource is defined later
+    pending_waits::Vector{Any}       # of PendingWaits, also defined later
     started::UInt64
     left::Union{IdDict{Any, Float64}, Nothing}
     Simulation() = new(false,                        # running
@@ -74,6 +77,7 @@ mutable struct Simulation
                        nothing,                      # status
                        nothing,                      # error
                        Base.IdSet{Any}(),            # resources
+                       Any[],                        # pending_waits
                        0,                            # started
                        nothing)                      # left
 end

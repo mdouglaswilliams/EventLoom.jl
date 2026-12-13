@@ -60,7 +60,8 @@ keeps its statistics in [`Variable`](@ref)s:
 - `queue_length`: the processes waiting, weighted by time, with a history;
 - `wait`: one waiting time per request, with a history. A process still
   waiting when [`start_simulation`](@ref) returns has the time it has waited
-  so far recorded then, so long waits aren't left out.
+  so far recorded then, so long waits aren't left out. If the simulation is
+  started again, that is replaced by the full wait.
 
 An unlimited resource keeps statistics and a history for `allocated` only.
 
@@ -207,15 +208,74 @@ function _leave_queue!(sim::Simulation, process::Process)
 end
 
 """
+    PendingWaits
+
+The waits recorded in `resource.wait` at the end of a run for the requests
+`queued`, which were still waiting, with the value, statistics and history
+length the variable had before, so [`_retract_pending_waits!`](@ref) can take
+them out again.
+"""
+struct PendingWaits
+    resource::Resource
+    queued::Vector{Allocation}
+    waits::Vector{Float64}
+    value::Float64
+    stats::TalliedStats{Float64}
+    history_length::Int
+end
+
+"""
     _record_pending_waits!(sim::Simulation)
 
 At the end of a run, record in each resource's `wait` the time waited so far
-by the processes still in its queue, so the statistics include them.
+by the processes still in its queue, so the statistics include them. If the
+run continues, [`_retract_pending_waits!`](@ref) takes them out again.
 """
 function _record_pending_waits!(sim::Simulation)
     for resource in sim.resources
-        foreach(queued -> _record_wait!(resource, queued), resource.queue)
+        queued = filter(q -> !q.recorded, resource.queue)
+        isempty(queued) && continue
+        wait = resource.wait
+        history = wait.history
+        pending = PendingWaits(resource, queued,
+                               [sim.time - q.time for q in queued],
+                               wait.value, copy(wait.stats),
+                               isnothing(history) ? 0 : length(history.data))
+        foreach(q -> _record_wait!(resource, q), queued)
+        push!(sim.pending_waits, pending)
     end
+    return nothing
+end
+
+"""
+    _retract_pending_waits!(sim::Simulation)
+
+When a simulation is started again, take out the waits its last run recorded
+for processes still queued, so each records its full wait when it gets a unit,
+or its longer wait so far when this run ends. The wait of a process given a
+unit between the runs is already complete, and stays.
+
+If the resource has recorded other waits since, in another simulation, its
+waits are left as they are.
+"""
+function _retract_pending_waits!(sim::Simulation)
+    for pending in sim.pending_waits
+        wait = pending.resource.wait
+        stats = wait.stats
+        stats.n == pending.stats.n + length(pending.queued) || continue
+        _restore!(stats, pending.stats)
+        history = wait.history
+        isnothing(history) || resize!(history.data, pending.history_length)
+        setfield!(wait, :value, pending.value)
+        for (queued, waited) in zip(pending.queued, pending.waits)
+            if queued.granted
+                wait.value = waited
+            else
+                queued.recorded = false
+            end
+        end
+    end
+    empty!(sim.pending_waits)
     return nothing
 end
 

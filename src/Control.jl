@@ -329,12 +329,31 @@ process.
 
 When the run ends, each process still waiting for a [`Resource`](@ref) has the
 time it has waited so far recorded in the resource's `wait` variable.
+
+Called again after a stop, it continues the run from where it stopped. The
+waits recorded for processes still queued are then replaced by their full
+waits.
 """
 function start_simulation()
     sim = _sim()
+    _retract_pending_waits!(sim)
     sim.status = nothing
     sim.error = nothing
     sim.running = true
+    try
+        _run!(sim)
+    finally
+        # Also when an event or process failed
+        sim.running = false
+        sim.notice = nothing
+        sim.process = nothing
+    end
+    _record_pending_waits!(sim)
+    return sim.status
+end
+
+"Run the events and processes of `sim` until none are left or it is stopped."
+function _run!(sim::Simulation)
     while sim.running
         # The now event list first, then the future event list; when both are
         # empty, there are no more events
@@ -370,8 +389,6 @@ function start_simulation()
             if !isnothing(sim.error)
                 err = sim.error
                 sim.error = nothing
-                sim.notice = nothing
-                sim.process = nothing
                 throw(err)
             end
         else
@@ -380,9 +397,7 @@ function start_simulation()
         sim.notice = nothing
         sim.process = nothing
     end
-    sim.running = false
-    _record_pending_waits!(sim)
-    return sim.status
+    return nothing
 end
 
 """
