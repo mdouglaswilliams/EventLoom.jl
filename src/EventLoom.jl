@@ -16,7 +16,7 @@ happen at an instant, activities, which have a start, a duration and a stop, and
 which run over simulated time and are written as ordinary sequential code. EventLoom:
 
 - Schedules events, activities and processes on a simulated clock, in a repeatable order.
-- Lets processes wait, share resources, and interrupt and resume each other.
+- Lets processes wait, share resources, and interrupt, resume and cancel each other.
 - Collects statistics and histories of resources, activities, processes and variables as a
   simulation runs, and plots the histories when Plots.jl is loaded.
 - Runs simulations within simulations, for example for Monte Carlo models.
@@ -55,6 +55,9 @@ export start_simulation, stop_simulation, current_time, current_trace,
 
 # Process control (inside a process)
 export work, hold, suspend, interrupt, resume
+
+# Process control (from inside or outside a process)
+export cancel
 
 # Resources
 export Resource, request, release

@@ -39,6 +39,7 @@ hold
 suspend
 interrupt
 resume
+cancel
 ```
 
 ## Resources

@@ -286,6 +286,38 @@ end
     work(1.0)
     error("boom")
 end
+@process leaver(name, stats, wait_for) begin    # notes how it ends
+    @stats stats
+    try
+        wait_for()
+        note("$name carries on")
+    catch e
+        note("$name gets $(typeof(e))")
+        rethrow()
+    finally
+        note("$name cleans up")
+    end
+end
+@process tidier() begin                         # its cleanup takes time
+    try
+        work(10.0)
+    finally
+        work(2.0)
+        note("tidied")
+    end
+end
+@process stubborn() begin
+    try
+        work(10.0)
+    catch
+    end
+    work(1.0)
+    note("still here")
+end
+@event cancelling(p, out = Ref{Any}()) begin
+    out[] = cancel(p)
+    note("cancel gives $(out[])")
+end
 @process holder(r) begin
     EventLoom.request(r)
     note("holding")
@@ -1576,6 +1608,164 @@ end
         end
     end
 
+    @testset "cancel ends a process whatever it is waiting for" begin
+        never() = EventLoom.request(busy[])
+        busy = Ref{Any}()
+        for (what, wait_for) in (("clock", () -> work(10.0)),
+                                 ("queue", never),
+                                 ("suspended", suspend),
+                                 ("message", () -> (@accept c knock())),
+                                 ("reply", () -> (@send deaf[] knock())))
+            empty!(RUN)
+            busy[] = Resource(1)
+            s = ProcessStats()
+            @simulation begin
+                global deaf = Ref(sleeper())
+                p = leaver(what, s, wait_for)
+                @schedule at 0.0 deaf[]
+                @schedule at 0.0 holder(busy[])
+                @schedule at 1.0 p
+                @schedule at 3.0 cancelling(p)
+                @schedule at 3.0 ping("after")
+                @schedule at 4.0 cancelling(p)
+                start_simulation()
+                @test p.state === :terminated
+                @test isempty(busy[].queue) && busy[].queue_length.value == 0
+                @test isempty(deaf[].queue)
+            end
+            @test RUN == ["0.0: holding", "3.0: cancel gives true",
+                          "3.0: $what gets EventLoom.CancelProcess",
+                          "3.0: $what cleans up", "3.0: ping after",
+                          "4.0: cancel gives false", "5.0: sleeper wakes"]
+            @test s.time_in_system.history.data == [2.0]
+            @test s.in_system.value == 0
+            @test busy[].wait.stats.n == 1              # only the holder's
+        end
+    end
+
+    @testset "cancel gives back units" begin
+        # a holds the unit and is cancelled, so b gets it
+        empty!(RUN)
+        r = Resource(1)
+        @simulation begin
+            a = taker(r, "a", 1, 0, 10.0)
+            @schedule at 0.0 a
+            @schedule at 1.0 taker(r, "b", 1, 0, 2.0)
+            @schedule at 3.0 cancelling(a)
+            start_simulation()
+        end
+        @test RUN == ["0.0: a starts", "3.0: cancel gives true", "3.0: b starts"]
+        @test (r.available.value, r.allocated.value) == (1, 0)
+        # Cancelling b, first in the queue, lets c, which needs fewer, go
+        empty!(RUN)
+        r = Resource(2)
+        @simulation begin
+            b = taker(r, "b", 2, 0, 1.0)
+            @schedule at 0.0 taker(r, "a", 1, 0, 10.0)
+            @schedule at 1.0 b
+            @schedule at 2.0 taker(r, "c", 1, 0, 1.0)
+            @schedule at 3.0 cancelling(b)
+            start_simulation()
+        end
+        @test RUN == ["0.0: a starts", "3.0: cancel gives true", "3.0: c starts"]
+    end
+
+    @testset "a process cancelled as it is handed a unit gives it back" begin
+        # At 5 the unit goes to b, which is cancelled before it runs again
+        empty!(RUN)
+        r = Resource(1)
+        @simulation begin
+            b = taker(r, "b", 1, 0, 1.0)
+            @schedule at 0.0 holder(r)
+            @schedule at 1.0 b
+            @schedule at 2.0 taker(r, "c", 1, 0, 1.0)
+            @schedule at 5.0 EventLoom.Event("both", () -> begin
+                release(r)
+                @test r.allocated.value == 1        # b has it
+                @test cancel(b)
+                @test !cancel(b)                    # already cancelled
+            end)
+            start_simulation()
+        end
+        @test RUN == ["0.0: holding", "5.0: c starts"]
+        @test (r.available.value, r.allocated.value, length(r.queue)) == (1, 0, 0)
+    end
+
+    @testset "cancel before a process starts, or while interrupted" begin
+        empty!(RUN)
+        s = ProcessStats()
+        out = Ref{Any}()
+        @simulation begin
+            due = leaver("due", s, () -> nothing)
+            now = leaver("now", s, () -> nothing)
+            idle = leaver("idle", s, () -> nothing)
+            @schedule at 5.0 due
+            @schedule now now
+            @test all(cancel, (due, now, idle))
+            @test all(p -> p.state === :terminated, (due, now, idle))
+            p = sleeper()
+            @schedule at 0.0 p
+            @schedule at 1.0 snatch(p, out)
+            @schedule at 2.0 cancelling(p)
+            start_simulation()
+            @test current_time() == 2.0
+            @test_throws ArgumentError resume(p, out[])
+        end
+        @test RUN == ["1.0: snatched", "2.0: cancel gives true"]
+        @test s.time_in_system.stats.n == 0
+    end
+
+    @testset "a process can cancel itself, clean up slowly, or refuse" begin
+        empty!(RUN)
+        @simulation begin
+            @schedule at 1.0 leaver("me", nothing,
+                                    () -> cancel(EventLoom.current_process()))
+            t, b = tidier(), stubborn()
+            @schedule at 0.0 t
+            @schedule at 0.0 b
+            @schedule at 2.0 cancelling(t)
+            @schedule at 5.0 cancelling(b)
+            @test isnothing(start_simulation())
+        end
+        @test RUN == ["1.0: me gets EventLoom.CancelProcess", "1.0: me cleans up",
+                      "2.0: cancel gives true", "4.0: tidied",
+                      "5.0: cancel gives true", "6.0: still here"]
+    end
+
+    @testset "a sender cancelled while its message is handled" begin
+        # The adder accepts at 0 and replies at 1; the asker is cancelled at 0.5
+        empty!(RUN)
+        @simulation begin
+            p = adder()
+            a = asker(p)
+            @schedule at 0.0 p
+            @schedule at 0.0 a
+            @schedule at 0.5 cancelling(a)
+            start_simulation()
+        end
+        @test RUN == ["0.5: cancel gives true", "1.0: replied 5"]
+    end
+
+    @testset "cancel between runs, and in another simulation" begin
+        r = Resource(1)
+        outer = Simulation()
+        p = shopper(r, "p", 1.0)
+        @simulation outer begin
+            @schedule at 0.0 holder(r)
+            @schedule at 0.0 p
+            start_simulation(until = 4.0)
+            @test r.wait.history.data == [0.0, 4.0]
+            @test cancel(p)
+            start_simulation()
+            @test p.state === :terminated
+            @test r.wait.history.data == [0.0]      # it was never served
+            q = sleeper()
+            @schedule in 1.0 q
+            e = @simulation try cancel(q) catch err; err end
+            @test e isa ArgumentError && occursin("another simulation", e.msg)
+        end
+    end
+
     @testset "Resource can skip its histories" begin
         r = Resource(1, "solo"; history = false)
         @simulation begin
@@ -1987,7 +2177,7 @@ end
             "@with_resource", "Event", "Activity", "Process", "Simulation",
             "start_simulation", "stop_simulation", "current_time",
             "current_trace", "current_trace!",
-            "work", "hold", "suspend", "interrupt", "resume",
+            "work", "hold", "suspend", "interrupt", "resume", "cancel",
             "Resource", "request", "release",
             "Variable", "ActivityStats", "ProcessStats", "increment!", "decrement!", "print_stats",
             "reset_stats!",

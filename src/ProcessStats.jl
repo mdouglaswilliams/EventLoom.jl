@@ -24,9 +24,9 @@ body (see [`@process`](@ref)). They are kept in [`Variable`](@ref)s:
   history.
 
 A process counts from when it first runs until its body ends for any reason,
-including an error or [`stop_simulation`](@ref). It still counts while it is
-waiting, interrupted or suspended, so one that is interrupted and never resumed
-stays in the system.
+including an error, [`stop_simulation`](@ref) or [`cancel`](@ref). It still
+counts while it is waiting, interrupted or suspended, so one that is interrupted
+and never resumed stays in the system. To make a process leave, cancel it.
 
 A process still in the system when [`start_simulation`](@ref) returns has its
 time so far recorded then. If the simulation is started again, that is replaced

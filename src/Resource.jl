@@ -164,7 +164,7 @@ Throws an `ArgumentError` if `units` is less than 1 or more than the resource
 has.
 
 A waiting process can be taken out of the queue with [`interrupt`](@ref);
-when it is resumed, it asks again.
+when it is resumed, it asks again. [`cancel`](@ref) takes it out for good.
 """
 function request(resource::Resource, units::Integer = 1; priority::Real = 0)
     process = current_process()
@@ -189,6 +189,10 @@ function request(resource::Resource, units::Integer = 1; priority::Real = 0)
         increment!(resource.queue_length, 1)
         _register!(sim, resource)            # so the run can find it at the end
         yieldto(sim.control_task)
+        # Cancelled after it was handed its units: give them back, as nothing
+        # else will
+        process.cancelling && queued.granted && release(resource, units)
+        _check_cancelled(process)
         queued.granted && return nothing     # _serve_queue! handed it its units
         # Interrupted while waiting, then resumed: take the units if it can, or
         # wait again behind the others with its priority
@@ -261,7 +265,7 @@ end
     _leave_queue!(sim::Simulation, process::Process)
 
 Take `process` out of the queue of whichever of `sim`'s resources it is waiting
-for, for [`interrupt`](@ref). Return `true` if it was found.
+for, for [`interrupt`](@ref) and [`cancel`](@ref). Return `true` if it was found.
 """
 function _leave_queue!(sim::Simulation, process::Process)
     for resource in sim.resources

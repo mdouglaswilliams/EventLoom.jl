@@ -84,8 +84,8 @@ for the teller, and so stays for 9. The wait alone is in the resource's own
 [statistics](resources.md#Statistics).
 
 A process counts until its body ends for any reason. It still counts while it is
-interrupted or suspended, so a customer who is interrupted and never resumed
-stays in the system. One still in the system when the run ends has its time so
+interrupted or suspended, so to make a customer leave, [cancel](#Cancelling) the
+process. One still in the system when the run ends has its time so
 far recorded then, and if you continue the run, its full time replaces that.
 
 Both variables keep a history, for [`plot_history`](@ref). For long runs, use
@@ -149,13 +149,66 @@ a second ship arriving doubles the time the first has left.
 
 A process waiting for a [resource](resources.md) can be interrupted too. It is
 taken out of the resource's queue, and the notice's `time` is 0. Resumed, it
-asks for the resource again, behind the others with its priority. A process that is never
-resumed has simply left, like a customer who gives up waiting.
+asks for the resource again, behind the others with its priority. To take a
+process out of the queue for good, [cancel](#Cancelling) it.
 
 So can a process waiting to accept a [message](#Messages-between-processes).
 Again the notice's `time` is 0, and once resumed the process goes back to
 waiting. Interrupting a process that isn't waiting for any of these, such as
 one that has suspended itself or finished, throws an `ArgumentError`.
+
+## Cancelling
+
+[`cancel`](@ref)`(p)` ends a process. Here each customer gives up after waiting
+3 time units for the teller:
+
+```@example processes
+@process impatient(name, teller) begin
+    @with_resource teller begin
+        println(current_time(), ": ", name, " is served")
+        work(4.0)
+    end
+    println(current_time(), ": ", name, " leaves")
+end
+
+@event give_up(p, name) begin
+    if p.state === :delayed && cancel(p)       # only if still waiting
+        println(current_time(), ": ", name, " gives up")
+    end
+end
+
+@event walk_in(name, teller) begin
+    p = impatient(name, teller)
+    @schedule now p
+    @schedule in 3.0 give_up(p, name)
+end
+
+@simulation begin
+    teller = Resource(1, "teller")
+    @schedule at 0.0 walk_in("Ann", teller)
+    @schedule at 0.5 walk_in("Bob", teller)
+    @schedule at 2.0 walk_in("Cat", teller)
+    start_simulation()
+end
+```
+
+Without the check of its state, Ann would be cancelled while being served.
+
+A process can be cancelled whatever it is waiting for, and before it starts. It
+ends at the current time, as if an error was thrown where it is waiting, but the
+simulation carries on. So `finally` blocks run, and `@with_resource` gives back
+its units. `cancel` returns `false` if the process has already ended. A process
+can also cancel itself.
+
+Some things to keep in mind:
+
+- A customer who gives up leaves no wait in the resource's `wait` statistics,
+  which then cover only those who were served.
+- If you take units with `request`, give them back in a `finally` block.
+- A `catch` that catches every exception also catches the cancellation, and the
+  process carries on.
+- A process that sent a message to the cancelled one, and has had no answer,
+  goes on waiting.
 
 ## Suspending
 
