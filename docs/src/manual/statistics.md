@@ -62,6 +62,9 @@ A variable used in several simulations, one after another, gathers the data of
 all of them. To keep the runs apart, for example when you run a model again
 after changing it, create new variables and resources for each run.
 
+To leave out a warm-up period, start the statistics again with
+[`reset_stats!`](@ref) (see [Warming up](running.md#Warming-up)).
+
 ## History and plotting
 
 Create a variable with `history = true` to keep every value, and draw them

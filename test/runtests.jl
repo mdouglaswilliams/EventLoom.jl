@@ -1058,6 +1058,145 @@ end
         end
     end
 
+    @testset "start_simulation(until = t) ends the run at t" begin
+        empty!(RUN)
+        sim = Simulation()
+        @simulation sim begin
+            for t in (1.0, 2.0, 3.0)
+                @schedule at t ping(t)
+            end
+            @test isnothing(start_simulation(until = 2))   # 2.0 is included
+            @test current_time() == 2.0
+            @test RUN == ["1.0: ping 1.0", "2.0: ping 2.0"]
+            start_simulation(until = 2.5)
+            @test current_time() == 2.5
+            @schedule now ping("now")
+            start_simulation(until = 2.5)                  # what is due now runs
+            @test RUN[end] == "2.5: ping now"
+            # Too early, or not a time: nothing changes
+            @test_throws ArgumentError start_simulation(until = 2.0)
+            @test_throws ArgumentError start_simulation(until = NaN)
+            @test current_time() == 2.5
+            start_simulation(until = 10.0)                 # runs out of events
+            @test RUN[end] == "3.0: ping 3.0"
+            @test current_time() == 10.0
+            start_simulation(until = Inf)
+            @test current_time() == 10.0
+        end
+        # A stop before then keeps its time and status
+        @simulation begin
+            @schedule at 1.0 halt(false)
+            @test start_simulation(until = 5.0) === false
+            @test current_time() == 1.0
+        end
+    end
+
+    @testset "until skips interrupted processes" begin
+        # The sleeper is due at 5, but is interrupted at 1, so nothing is due
+        # before the ping at 8
+        empty!(RUN)
+        out = Ref{Any}()
+        @simulation begin
+            p = sleeper()
+            @schedule at 0.0 p
+            @schedule at 1.0 snatch(p, out)
+            @schedule at 8.0 ping(8)
+            start_simulation(until = 6.0)
+            @test (RUN, current_time()) == (["1.0: snatched"], 6.0)
+            EventLoom.resume(p, out[])
+            start_simulation(until = 20.0)
+        end
+        @test RUN[2:end] == ["8.0: ping 8", "10.0: sleeper wakes"]
+    end
+
+    @testset "until covers the whole period in statistics and waits" begin
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 holder(r)
+            @schedule at 0.0 shopper(r, "b", 1.0)
+            start_simulation(until = 4.0)
+            @test r.allocated.stats.n == 4.0
+            @test r.wait.history.data == [0.0, 4.0]
+            start_simulation(until = 6.0)
+            @test r.wait.history.data == [0.0, 6.0]
+        end
+    end
+
+    @testset "reset_stats! starts a variable's data again" begin
+        @simulation begin
+            v = Variable(0.0; history = true)       # 0 to 5, then 10 to 10
+            w = Variable{Float64}(data = :tally, history = true)
+            n = Variable(3; data = :none)
+            @schedule at 0.0 stepper(v)
+            start_simulation(until = 7.0)
+            w.value = 4.0
+            old = v.stats
+            @test reset_stats!(v) === v
+            foreach(reset_stats!, (w, n))
+            @test old.n == 7.0 && old.mean ≈ 20 / 7    # the old data is kept
+            @test (v.value, w.value, n.value) == (10.0, 4.0, 3)
+            @test (v.stats.n, v.stats.min, v.stats.max) == (0.0, 10.0, 10.0)
+            @test w.stats.n == 0 && isempty(w.history.data)
+            @test isnothing(n.stats) && isnothing(n.history)
+            start_simulation(until = 10.0)
+            v.value = 0.0
+            start_simulation(until = 13.0)
+            w.value = 2.0
+            @test (v.stats.n, v.stats.mean, v.stats.min) == (6.0, 5.0, 0.0)
+            @test v.history.data == [10.0, 0.0]
+            @test v.history.durations == [3.0, 3.0]
+            @test (w.stats.n, w.stats.mean, w.stats.min) == (1, 2.0, 2.0)
+        end
+    end
+
+    @testset "reset_stats! on a resource keeps its units and queue" begin
+        # a holds the unit to 10, and b waits for it, over a reset at 4
+        for history in (true, false), reset in (reset_stats!, r -> reset_stats!(r.wait))
+            r = Resource(1; history)
+            @simulation begin
+                @schedule at 0.0 shopper(r, "a", 10.0)
+                @schedule at 0.0 shopper(r, "b", 1.0)
+                start_simulation(until = 4.0)
+                reset(r)
+                @test r.wait.stats.n == 0
+                @test (r.allocated.value, r.queue_length.value) == (1, 1)
+                start_simulation(until = 7.0)
+                @test (r.wait.stats.n, r.wait.stats.mean) == (1, 7.0)
+                start_simulation(until = 20.0)
+            end
+            @test (r.wait.stats.n, r.wait.stats.mean) == (1, 10.0)
+            history && @test r.wait.history.data == [10.0]
+        end
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 shopper(r, "a", 10.0)
+            @schedule at 5.0 EventLoom.Event("reset", () -> reset_stats!(r))
+            start_simulation(until = 15.0)
+        end
+        @test (r.allocated.stats.n, r.allocated.stats.mean) == (10.0, 0.5)
+        @test (r.available.stats.n, r.queue_length.stats.n) == (10.0, 10.0)
+        # A unit given by hand between the reset and the next run
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 holder(r)
+            @schedule at 0.0 shopper(r, "b", 1.0)
+            start_simulation(until = 4.0)
+            reset_stats!(r)
+            release(r)
+            start_simulation(until = 6.0)
+        end
+        @test r.wait.history.data == [4.0]
+        u = Resource()
+        @test reset_stats!(u) === u
+    end
+
+    @testset "reset_stats! on a queue keeps its items" begin
+        q = Queue{Int}()
+        EventLoom.enqueue!(q, 1)
+        @test reset_stats!(q) === q
+        @test (length(q), q.n.value, q.n.stats.min) == (1, 1, 1)
+    end
+
     @testset "outside a simulation, the error says so" begin
         @test EventLoom.current_simulation() === nothing
         err = try current_time() catch e; e end
@@ -1169,6 +1308,7 @@ end
             "work", "hold", "suspend", "interrupt", "resume",
             "Resource", "request", "release",
             "Variable", "increment!", "decrement!", "print_stats",
+            "reset_stats!",
             "plot_history",
             "greet", "seed"]))
         exported = Set(filter(!=(:EventLoom), names(EventLoom)))

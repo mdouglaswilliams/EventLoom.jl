@@ -75,8 +75,57 @@ status
 `stop_simulation(true)` and `stop_simulation(false)`. A process that stops the
 simulation ends there.
 
-A model that runs forever, like the `clock` above, needs something to stop it:
-an event scheduled for the end time is the simplest way.
+## Running until a given time
+
+A model that runs forever, like the `clock` above, needs something to stop it.
+To end the run at a given time, pass `until` to [`start_simulation`](@ref):
+
+```@example running
+@simulation begin
+    @schedule at 0.0 clock(1)
+    start_simulation(until = 1.5)
+    println("stopped at ", current_time())
+    start_simulation(until = 3.0)
+    println("stopped at ", current_time())
+end
+```
+
+Everything due up to and including `until` runs, and the clock is then set to
+`until`, even if the last event was earlier, so time-weighted statistics cover
+the whole period. Later events stay scheduled, and the next call carries on
+with them.
+
+## Warming up
+
+A model usually starts empty, so its first results aren't typical of how it
+runs later. To leave them out, run the model for a while, start the statistics
+again with [`reset_stats!`](@ref), and carry on:
+
+```@example running
+@process client(tellers) begin
+    @with_resource tellers begin
+        work(3.0)
+    end
+end
+
+@event clients(tellers) begin
+    @schedule now client(tellers)
+    @schedule in 2.0 clients(tellers)
+end
+
+tellers = Resource(2, "tellers")
+@simulation begin
+    @schedule at 0.0 clients(tellers)
+    start_simulation(until = 100.0)       # warm up
+    reset_stats!(tellers)
+    start_simulation(until = 1100.0)      # measure for 1000 time units
+end
+print_stats(tellers.allocated; title = "Tellers busy")
+```
+
+Reset each variable, resource and queue you measure. Their values, the units in
+use and the processes waiting stay as they are. A process waiting at the reset
+records its full wait, including the part before it, when it gets a unit.
 
 ## Tracing
 

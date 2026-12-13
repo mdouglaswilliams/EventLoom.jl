@@ -54,6 +54,7 @@ Variable
 increment!
 decrement!
 print_stats
+reset_stats!
 plot_history
 ```
 

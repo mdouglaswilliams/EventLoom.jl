@@ -42,6 +42,8 @@ function remove!(queue::AbstractQueue{T}, item::T) where {T<:Any}
     return queue
 end
 
+reset_stats!(queue::AbstractQueue) = (reset_stats!(queue.n); queue)
+
 # Queue (equivalent to a FifoQueue)
 
 """
