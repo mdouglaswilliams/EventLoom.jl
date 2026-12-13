@@ -6,7 +6,7 @@ Everything on this page is exported by `using SimEngine`.
 CurrentModule = SimEngine
 ```
 
-## Modelling
+## Modeling
 
 ```@docs
 @event

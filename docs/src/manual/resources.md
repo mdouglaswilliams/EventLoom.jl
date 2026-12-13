@@ -89,4 +89,5 @@ print_stats(bank.queue_length; title = "Queue length")
 ```
 
 The [bank examples](../examples.md) build the same model in three ways, with
-Distributions.jl for the random times.
+Distributions.jl for the random times. Two more run it thousands of times, as
+[Many runs](running.md#Many-runs) explains.
