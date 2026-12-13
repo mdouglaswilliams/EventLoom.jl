@@ -39,6 +39,26 @@ function _check_schedulable(sim::Simulation, process::Process)
 end
 _check_schedulable(::Simulation, _) = nothing     # events can be scheduled freely
 
+"""
+    _check_wakeable(sim::Simulation, element)
+
+Throw an `ArgumentError` if a model can't schedule or resume `element`: if
+[`_check_schedulable`](@ref) does, or if it is a process waiting for a
+resource or a message. Only [`release`](@ref), `@send` and `@accept` end those
+waits; waking the process any other way would leave it in the queue.
+"""
+function _check_wakeable(sim::Simulation, process::Process)
+    _check_schedulable(sim, process)
+    process.state === :delayed &&
+        throw(ArgumentError("$process is waiting for a resource or for a reply " *
+                            "to a message, so it can't be scheduled"))
+    process.state === :accepting &&
+        throw(ArgumentError("$process is waiting for a message, so it can't " *
+                            "be scheduled"))
+    return nothing
+end
+_check_wakeable(::Simulation, _) = nothing
+
 # Keep each process's scheduled_in up to date as its notice goes on or comes
 # off an event list of `sim` (nothing when it comes off). Events need nothing.
 _listed!(process::Process, sim) = (process.scheduled_in = sim; nothing)
@@ -115,13 +135,16 @@ Schedule an event or process, the value of `expr`, to run at the current time.
 them. See `@schedule at` below for the order of ties.
 
 Scheduling a process that has suspended itself (see [`suspend`](@ref)) wakes
-it.
+it. A process that has terminated, is already scheduled, or is waiting for a
+[`Resource`](@ref) or a message can't be scheduled: that throws an
+`ArgumentError`. To end such a wait early, use [`interrupt`](@ref).
 """
 macro schedule(sym::Symbol, expr)
     if sym === :now
         return quote
             let element = $(esc(expr))
                 if isa(element, Process)
+                    _check_wakeable(_sim(), element)
                     schedule_now(element.notice)
                 else
                     schedule_now(Notice(current_time(), element))
@@ -133,6 +156,7 @@ macro schedule(sym::Symbol, expr)
         return quote
             let element = $(esc(expr))
                 if isa(element, Process)
+                    _check_wakeable(_sim(), element)
                     schedule_immediate(element.notice)
                 else
                     schedule_immediate(Notice(current_time(), element))
@@ -169,7 +193,7 @@ macro schedule(sym::Symbol, arg, expr)
             let element = $(esc(expr))
                 if isa(element, Process)
                     # Check before changing the notice, which may be on a list
-                    _check_schedulable(_sim(), element)
+                    _check_wakeable(_sim(), element)
                     element.notice.time = $(esc(arg))
                     schedule(element.notice)
                 else
@@ -183,7 +207,7 @@ macro schedule(sym::Symbol, arg, expr)
             let element = $(esc(expr))
                 if isa(element, Process)
                     # Check before changing the notice, which may be on a list
-                    _check_schedulable(_sim(), element)
+                    _check_wakeable(_sim(), element)
                     element.notice.time = current_time() + $(esc(arg))
                     schedule(element.notice)
                 else
@@ -386,7 +410,9 @@ Stop the current process until something else schedules it again, for
 example an event that runs `@schedule now p`. Call it from a process only.
 """
 function suspend()
-    process_state!(current_process(), :suspended)
+    process = current_process()
+    isnothing(process) && error("suspend must be called within a process")
+    process_state!(process, :suspended)
     yieldto(control_task())
 end
 
@@ -437,14 +463,24 @@ end
 
 Resume the execution of a suspended or interrupted process. `notice.time` is
 the time remaining, as [`interrupt`](@ref) leaves it, so the process continues
-that long after the current time. `notice` must be the process's own notice
-(`notice.element === process`); otherwise an `ArgumentError` is thrown.
+that long after the current time.
+
+Throws an `ArgumentError`, and changes nothing, if `notice` isn't for the
+process (`notice.element === process`), if `notice.time` is negative, or if
+the process has terminated, is already scheduled, or is waiting for a
+[`Resource`](@ref) or a message.
 """
 function resume(process::Process, notice::Notice)
     notice.element === process ||
         throw(ArgumentError("the notice is for $(notice.element), not " *
                             "$process, so it can't resume it"))
+    # Check everything before changing the process or its notice
+    sim = _sim()
+    _check_wakeable(sim, process)
+    notice.time >= 0 ||
+        throw(ArgumentError("resume needs a notice time of 0 or more, got " *
+                            "$(notice.time)"))
     process_state!(process, :working)
-    notice.time += current_time()
-    schedule(notice)
+    notice.time += sim.time
+    schedule(sim, notice)
 end

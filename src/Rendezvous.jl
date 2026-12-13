@@ -76,7 +76,7 @@ end
 "Send `response` to the sender of `message` and let it continue now."
 function _reply!(message::Message, response)
     message.caller.response = response
-    @schedule immediate message.caller
+    schedule_immediate(message.caller.notice)
     return nothing
 end
 
@@ -166,7 +166,7 @@ function _send(sender::Process, callee::Process, name::Symbol, args::Vector{Any}
     callee.state === :terminated &&
         throw(ArgumentError("$callee has terminated, so it can't accept $name"))
     push!(callee.queue, Message(current_time(), sender, name, args))
-    _accepts(callee, name) && @schedule immediate callee
+    _accepts(callee, name) && schedule_immediate(callee.notice)
     process_state!(sender, :delayed)
     yieldto(control_task())
     return sender.response

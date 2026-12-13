@@ -58,6 +58,10 @@ them all. For time-weighted data, `n` is the time covered:
 print_stats(in_bank; title = "People in the bank")
 ```
 
+A variable used in several simulations, one after another, gathers the data of
+all of them. To keep the runs apart, for example when you run a model again
+after changing it, create new variables and resources for each run.
+
 ## History and plotting
 
 Create a variable with `history = true` to keep every value, and draw them

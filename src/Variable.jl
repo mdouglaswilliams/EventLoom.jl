@@ -30,8 +30,11 @@ A variable follows the clock of the current simulation: the one running when
 it is created or last used. Its time-weighted data counts from its creation
 time, and reading `history` or `stats` brings them up to that simulation's
 time, also after the simulation has ended. A variable that has not yet been
-used in a simulation reports the data it has. Use a variable in one simulation
-at a time.
+used in a simulation reports the data it has.
+
+A variable used in several simulations, one after another, gathers the data of
+all of them: each adds its own time, counted from its start. To keep their
+statistics apart, create a new variable for each.
 """
 mutable struct Variable{T<:Real}
     value::T
@@ -91,12 +94,38 @@ been used in a simulation. A running simulation becomes the one it follows.
 """
 function _clock(var::Variable)
     sim = current_simulation()
-    if !isnothing(sim)
+    old = getfield(var, :sim)
+    if isnothing(sim)
+        sim = old
+    elseif sim !== old
+        isnothing(old) || _switch!(var, old, sim)
         setfield!(var, :sim, sim)
-    else
-        sim = getfield(var, :sim)
     end
     return isnothing(sim) ? nothing : sim.time
+end
+
+"""
+    _switch!(var::Variable, old::Simulation, sim::Simulation)
+
+Move `var` from the clock of `old` to that of `sim`: record its value up to the
+time of `old`, and set the time its data in `sim` counts from. That is
+
+- where it left off, if it has been used in `sim` before, as when a nested
+  simulation ends;
+- the start of `sim`, if `sim` began after `old`, as in a second run;
+- now, if `sim` began first, as when an outer simulation reads a variable of a
+  nested one.
+"""
+function _switch!(var::Variable, old::Simulation, sim::Simulation)
+    _record!(var, old.time)
+    isnothing(old.left) && (old.left = IdDict{Any, Float64}())
+    old.left[var] = old.time
+    start = sim.started > old.started ? 0.0 : sim.time
+    if !isnothing(sim.left)
+        start = get(sim.left, var, start)
+    end
+    setfield!(var, :prev_update, start)
+    return nothing
 end
 
 """
@@ -108,7 +137,12 @@ last update.
 """
 function _sync!(var::Variable)
     now = _clock(var)
-    isnothing(now) && return nothing
+    isnothing(now) || _record!(var, now)
+    return nothing
+end
+
+"Record the value of `var` for the time from its last update to `now`."
+function _record!(var::Variable, now::Float64)
     duration = now - getfield(var, :prev_update)
     if duration > 0.0
         value = getfield(var, :value)
