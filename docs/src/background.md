@@ -353,7 +353,8 @@ domain-specific language embedded in Julia. The terms above map onto it like thi
 | Process | A function defined with [`@process`](@ref), written as sequential code that runs over simulated time using [`work`](@ref), [`hold`](@ref) and [`suspend`](@ref). Processes are coroutines (Julia tasks) |
 | Resource | A [`Resource`](@ref), which processes [`request`](@ref) and [`release`](@ref), and which records its queue and utilization |
 | Statistical analysis | [`Variable`](@ref)s and resources collect statistics as the simulation runs; [`print_stats`](@ref) and [`plot_history`](@ref) report them |
-| Monte Carlo runs | Repeated, independently seeded runs of a model, each in its own [`@simulation`](@ref) |
+| Monte Carlo runs | Repeated runs of a model, each in its own [`@simulation`](@ref) and with its own [`seed`](@ref) (see [Many runs](manual/running.md#Many-runs)) |
+| Communication between processes | Messages, sent with [`SimEngine.@send`](@ref) and accepted with [`SimEngine.@accept`](@ref) (see [Messages between processes](manual/processes.md#Messages-between-processes)) |
 
 Of the three approaches, SimEngine supports two, and models can mix them:
 
@@ -400,8 +401,10 @@ println("Teller utilization:   ",
 nothing # hide
 ```
 
-These are the numbers worked out by hand above. The bank examples run the same model
-with random arrival and service times for 100 customers.
+These are the numbers worked out by hand above. The [bank examples](examples.md) run the
+same model with random arrival and service times for 100 customers. Two of them repeat it
+10,000 times: the open-loop model finds how many tellers are needed for nobody to wait, and
+the closed-loop model finds how long customers wait for two tellers.
 
 ## Why Julia
 

@@ -57,7 +57,8 @@ shows as they change:
 | `:created` | created, not yet started |
 | `:active` | running |
 | `:working` | in [`work`](@ref), or resumed and on the clock again |
-| `:delayed` | waiting for a [resource](resources.md) |
+| `:delayed` | waiting for a [resource](resources.md), or for a [message](#Messages-between-processes) it sent to be accepted |
+| `:accepting` | waiting for a [message](#Messages-between-processes) to accept |
 | `:interrupted` | taken off the clock by [`interrupt`](@ref) |
 | `:suspended` | stopped itself with [`suspend`](@ref) |
 | `:terminated` | finished |
@@ -105,6 +106,11 @@ taken out of the resource's queue, and the notice's `time` is 0. Resumed, it
 asks for the resource again, at the back of the queue. A process that is never
 resumed has simply left, like a customer who gives up waiting.
 
+So can a process waiting to accept a [message](#Messages-between-processes).
+Again the notice's `time` is 0, and once resumed the process goes back to
+waiting. Interrupting a process that isn't waiting for any of these, such as
+one that has suspended itself or finished, throws an `ArgumentError`.
+
 ## Suspending
 
 [`suspend`](@ref) stops a process until something else schedules it again, for
@@ -128,6 +134,58 @@ end
     start_simulation()
 end
 ```
+
+## Messages between processes
+
+Processes can send each other messages with [`SimEngine.@send`](@ref) and
+[`SimEngine.@accept`](@ref). These macros aren't exported, and may still
+change, so import them by name.
+
+The two processes meet: the sender waits until the other process accepts the
+message, and a process that reaches `@accept` waits until there is a message to
+accept. The body of `@accept` can take simulated time, and its value goes back
+to the sender as the value of `@send`. Here a clerk takes 1 time unit to answer
+each question:
+
+```@example processes
+using SimEngine: @send, @accept
+
+@process clerk(n) begin
+    for _ in 1:n
+        @accept caller price(item, quantity) begin
+            work(1.0)
+            quantity * length(item)
+        end
+    end
+end
+
+@process buyer(item, quantity, seller) begin
+    println(current_time(), ": asks about ", item)
+    cost = @send seller price(item, quantity)
+    println(current_time(), ": ", item, " costs ", cost)
+end
+
+@simulation begin
+    seller = clerk(2)
+    @schedule at 0.0 seller
+    @schedule at 1.0 buyer("tea", 2, seller)
+    @schedule at 1.5 buyer("coffee", 1, seller)
+    start_simulation()
+end
+```
+
+- `caller` is set to the process that sent the message.
+- Without a body, as in `@accept caller ping()`, the sender continues as soon
+  as its message is accepted, and gets `nothing` back.
+- Messages with the same name are accepted in the order they were sent.
+  Messages with other names stay in the queue for a later `@accept`.
+- Sending doesn't disturb a process that is working, holding or suspended. The
+  message waits until that process reaches an `@accept` for it.
+- Sending to a process that has terminated, or to the sender itself, throws an
+  `ArgumentError`.
+
+[Simple-Send-Accept.jl](../examples.md) uses messages to share a lock between
+ten processes.
 
 ## Errors in a process
 

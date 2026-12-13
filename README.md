@@ -34,6 +34,7 @@ is a shorter tour.
 - [Statistics](#statistics)
 - [Plotting](#plotting)
 - [Stopping a simulation](#stopping-a-simulation)
+- [Many runs](#many-runs)
 - [Tracing](#tracing)
 - [API](#api)
 - [Examples](#examples)
@@ -187,7 +188,8 @@ You can also stop and restart a process from outside it:
 
 - `notice = interrupt(p)` takes a working process `p` off the clock. It returns
   a notice whose `time` is the time `p` still had left to work. A process
-  waiting for a resource is taken out of the queue instead.
+  waiting for a resource is taken out of the queue instead, and one waiting to
+  accept a message stops waiting.
 - `resume(p, notice)` puts it back, to finish `notice.time` from now. You can
   change `notice.time` first, for example when the process speeds up.
 - Inside a process, `suspend()` waits until something else schedules the
@@ -277,6 +279,10 @@ Each resource keeps statistics in four variables:
 - `available`, `allocated` and `queue_length` are weighted by time;
 - `wait` records one waiting time for each request. A process still queued
   when the run ends has the time it has waited so far recorded then.
+
+All but `available` also keep a history for [plotting](#plotting), which grows
+for as long as the simulation runs. For long runs, create the resource with
+`Resource(2, "tellers"; history = false)` to keep the statistics only.
 
 ## Statistics
 
@@ -384,6 +390,43 @@ Here `status` is `false`. `SimEngine.succeed()` and `SimEngine.fail()` are
 short for `stop_simulation(true)` and `stop_simulation(false)`. A process that
 stops the simulation ends there.
 
+## Many runs
+
+A Monte Carlo simulation runs a model many times with different random numbers,
+and gathers statistics over the runs. Give each run its own `@simulation`, and
+make its random number generators with `seed`, which combines several numbers,
+such as the number of the run and of the process. Every run is then different
+but repeatable:
+
+```julia
+using Random
+
+@process errand(run) begin
+    rng = MersenneTwister(seed(run, 1))
+    work(1.0 + rand(rng))                 # takes between 1 and 2
+    work(1.0 + rand(rng))
+end
+
+times = Variable{Float64}(data = :tally)
+for run in 1:1000
+    times.value = @simulation begin
+        @schedule at 0.0 errand(run)
+        start_simulation()
+        current_time()
+    end
+end
+
+println("Mean time: ", round(times.stats.mean; digits = 1))
+```
+
+```
+Mean time: 3.0
+```
+
+Do the runs one after another: simulations can't run at the same time on
+different threads. The open-loop and closed-loop bank models in
+[Examples](#examples) do 10,000 runs each.
+
 ## Tracing
 
 Turn on tracing to print every event as it runs and every change in a
@@ -412,7 +455,7 @@ end
 
 | | |
 |---|---|
-| Modelling | `@event`, `@process`, `@schedule`, `@simulation`, `@with_resource`, `Event`, `Process`, `Simulation` |
+| Modeling | `@event`, `@process`, `@schedule`, `@simulation`, `@with_resource`, `Event`, `Process`, `Simulation` |
 | Running | `start_simulation`, `stop_simulation`, `current_time`, `current_trace`, `current_trace!` |
 | Process control | `work`, `hold`, `suspend`, `interrupt`, `resume` |
 | Resources | `Resource`, `request`, `release` |
@@ -429,8 +472,10 @@ notice. That includes:
 - `SimEngine.current_process` and the process store, which lets a process keep
   its own data. The harbor example uses both.
 - message passing between processes, `SimEngine.@send` and
-  `SimEngine.@accept`, which isn't finished yet.
-  [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) shows a simple use.
+  `SimEngine.@accept`. The
+  [manual](https://mdouglaswilliams.github.io/SimEngine.jl/dev/manual/processes/#Messages-between-processes)
+  explains them, and
+  [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) is an example.
 
 ## Examples
 
@@ -442,12 +487,13 @@ notice. That includes:
 | [Open-Loop-Bank-Model.jl](examples/Open-Loop-Bank-Model.jl) | The same bank with unlimited tellers, run 10,000 times to find how many tellers are needed for no customer to wait: an open-loop Monte Carlo model, with a nested `@simulation` for each run |
 | [Closed-Loop-Bank-Model.jl](examples/Closed-Loop-Bank-Model.jl) | The same bank with two tellers, run 10,000 times to find how long customers wait on average: a closed-loop Monte Carlo model, to compare with the open-loop one |
 | [Harbor-Model.jl](examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
-| [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages. These macros aren't exported or finished yet, so the example imports them by name |
+| [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages. These macros aren't exported, so the example imports them by name |
 
-The first three bank models follow the event-based and process-based approaches, and
-a mix of the two, described in the
+The first three bank models follow the event-based and process-based
+approaches, and a mix of the two, described in the
 [Background](https://mdouglaswilliams.github.io/SimEngine.jl/dev/background/#Approaches-to-discrete-event-simulation)
-page. SimEngine doesn't support the activity-based approach yet.
+page. SimEngine doesn't support the activity-based approach yet. The open-loop
+and closed-loop models each take around 20 seconds.
 
 Each example is seeded, so it gives the same results every run. The examples
 need Distributions and Plots. To run one, open Julia in the repository's root

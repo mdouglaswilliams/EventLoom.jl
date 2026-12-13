@@ -104,3 +104,72 @@ SimEngine uses no random numbers itself, so a model gives the same results
 every run if it seeds the random number generator first, with
 `Random.seed!(n)`. Things scheduled for the same time always run in the order
 they were scheduled.
+
+## Many runs
+
+One run of a model with random times gives one answer, which depends on those
+times. A Monte Carlo simulation does many runs, each with its own random
+numbers, and gathers statistics over them.
+
+[`seed`](@ref) makes a seed from several numbers, such as the number of the run
+and of the process. With a random number generator for each process, every run
+is different but repeatable, and the random numbers one process draws don't
+depend on what the others do.
+
+This bank has two tellers and 100 customers. Each run gives one value, the
+average wait, to a tallied [`Variable`](@ref):
+
+```@example running
+using Random
+
+@process customer(run, i, tellers) begin
+    rng = MersenneTwister(seed(run, 2, i))         # 2 for customers
+    @with_resource tellers begin
+        work(2.0 + 8.0 * rand(rng))                # uniform on [2, 10)
+    end
+end
+
+@process arrivals(run, n, tellers) begin
+    rng = MersenneTwister(seed(run, 1))            # 1 for arrivals
+    for i in 1:n
+        @schedule now customer(run, i, tellers)
+        i < n && work(-4.0 * log(rand(rng)))       # exponential, mean 4
+    end
+end
+
+function average_wait(run)
+    tellers = Resource(2, "tellers"; history = false)
+    @simulation begin
+        @schedule at 0.0 arrivals(run, 100, tellers)
+        start_simulation()
+    end
+    return tellers.wait.stats.mean
+end
+
+waits = Variable{Float64}(data = :tally)
+for run in 1:1000
+    waits.value = average_wait(run)
+end
+print_stats(waits; title = "Average wait over 1000 runs")
+```
+
+The averages vary a lot from run to run, so a single run could mislead you. The
+[open-loop and closed-loop bank examples](../examples.md) do 10,000 runs each.
+
+Do the runs one after another, as here. Simulations can't run at the same time
+on different threads, for example with `Threads.@threads` or `Threads.@spawn`,
+because the current simulation is shared by the whole Julia session. To use
+several cores, run separate Julia processes, for example with the `Distributed`
+standard library.
+
+## Long runs
+
+To save time and memory in long runs:
+
+- Create resources with `history = false` if you don't need to plot them (see
+  [Resource statistics](resources.md#Statistics)). Variables keep no history
+  unless you ask for one.
+- Leave tracing off.
+
+The number of events waiting to run matters little: scheduling an event takes
+time proportional to the logarithm of that number.
