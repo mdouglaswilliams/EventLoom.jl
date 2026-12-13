@@ -7,14 +7,15 @@ folder has complete models:
 |---|---|
 | [Process-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Process-Based-Bank-Model.jl) | A bank with two tellers, built from processes and a [`Resource`](@ref), with Distributions.jl for the random times and plots of the results |
 | [Event-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Event-Based-Bank-Model.jl) | The same bank written with events only: arrivals, services and departures, with the tellers and a FIFO queue managed by hand |
+| [Activity-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Activity-Based-Bank-Model.jl) | The same bank written with activities only: the time between arrivals and the service, each with its start, duration and stop. It gives the same results as the event-based model |
 | [Mixed-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Mixed-Bank-Model.jl) | The same bank with events for the arrivals and processes for the customers |
 | [Open-Loop-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Open-Loop-Bank-Model.jl) | The same bank with unlimited tellers, run 10,000 times to find how many tellers are needed for no customer to wait: an open-loop Monte Carlo model, with a nested `@simulation` for each run |
 | [Closed-Loop-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Closed-Loop-Bank-Model.jl) | The same bank with two tellers, run 10,000 times to find how long customers wait on average: a closed-loop Monte Carlo model, to compare with the open-loop one |
 | [Harbor-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
 | [Simple-Send-Accept.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages. These macros aren't exported, so the example imports them by name (see [Messages between processes](manual/processes.md#Messages-between-processes)) |
 
-The first three bank models follow the event-based and process-based
-approaches, and a mix of the two, described in
+The first four bank models follow the process-based, event-based and
+activity-based approaches, and a mix of processes and events, described in
 [Approaches to discrete-event simulation](background.md#Approaches-to-discrete-event-simulation).
 [The bank example in EventLoom](background.md#The-bank-example-in-EventLoom)
 is a small, deterministic version of the same bank that you can check by hand.
