@@ -84,8 +84,7 @@ print_stats(line.n; title = "Queue length")
 ```
 
 `@schedule immediate` starts the service before anything else due at the same
-time could take the teller. The
-[activity-based bank example](../examples.md) is a fuller version of this model.
+time could take the teller.
 
 ## Waiting for a condition
 
@@ -127,7 +126,8 @@ print_stats(waiting; title = "Queue length")
 
 The results are the same, but the model needs no queue of its own. EventLoom
 doesn't keep statistics of the wait, so this model counts the customers waiting
-in a [`Variable`](@ref).
+in a [`Variable`](@ref). The [activity-based bank example](../examples.md) is a
+fuller version of this model.
 
 The conditions are checked when everything due at the current time has run, the
 activity that has waited longest first. One activity starts at a time, and the
