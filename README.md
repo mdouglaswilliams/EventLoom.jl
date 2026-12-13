@@ -417,10 +417,11 @@ for as long as the simulation runs. For long runs, create the resource with
 
 ## Statistics
 
-A `Variable` holds a value and keeps statistics on it as it changes:
+A `Var`, short for `Variable`, holds a value and keeps statistics on it as it
+changes:
 
 ```julia
-in_bank = Variable(0)                 # weighted by time
+in_bank = Var(0)                      # weighted by time
 
 @process visitor(d) begin
     increment!(in_bank, 1)
@@ -441,8 +442,8 @@ in_bank.stats.mean                    # 5 visitor-time-units over 4 time units
 1.25
 ```
 
-- `Variable(x)` weights each value by how long it lasts, as for a queue length.
-- `Variable(x; data = :tally)` records each value once, as for waiting times.
+- `Var(x)` weights each value by how long it lasts, as for a queue length.
+- `Var(x; data = :tally)` records each value once, as for waiting times.
 - Add `history = true` to keep every value, for plotting.
 - Read the value with `v[]`, and set it with `v[] = x`, `increment!(v, dx)` or
   `decrement!(v, dx)`. `v.value` is the same as `v[]`.
@@ -460,7 +461,7 @@ to turn it on:
 ```julia
 using Plots
 
-queue = Variable(0; history = true)
+queue = Var(0; history = true)
 
 @process arrival(d) begin
     increment!(queue, 1)
@@ -571,7 +572,7 @@ using Random
     work(1.0 + rand(rng))
 end
 
-times = Variable{Float64}(data = :tally)
+times = Var{Float64}(data = :tally)
 for run in 1:1000
     times[] = @simulation begin
         @schedule at 0.0 errand(run)
@@ -623,7 +624,7 @@ end
 | Running | `start_simulation`, `stop_simulation`, `current_time`, `current_trace`, `current_trace!` |
 | Process control | `work`, `hold`, `suspend`, `interrupt`, `resume`, `cancel` |
 | Resources | `Resource`, `request`, `release` |
-| Statistics | `Variable`, `ActivityStats`, `ProcessStats`, `increment!`, `decrement!`, `print_stats`, `reset_stats!`, `plot_history` |
+| Statistics | `Var` (or `Variable`), `ActivityStats`, `ProcessStats`, `increment!`, `decrement!`, `print_stats`, `reset_stats!`, `plot_history` |
 | Information | `greet` |
 | Random numbers | `seed` |
 

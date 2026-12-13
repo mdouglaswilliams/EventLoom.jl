@@ -2,14 +2,15 @@
 
 ## Variables
 
-A [`Variable`](@ref) holds a value and keeps statistics on it as it changes.
+A [`Var`](@ref Variable), short for `Variable`, holds a value and keeps
+statistics on it as it changes. Both names work everywhere.
 Read the value with `v[]`, and set it with `v[] = x`, [`increment!`](@ref) or
 [`decrement!`](@ref). (`v.value` is the same as `v[]`.)
 
 ```@example statistics
 using EventLoom
 
-in_bank = Variable(0)
+in_bank = Var(0)
 
 @process visitor(d) begin
     increment!(in_bank, 1)
@@ -34,7 +35,7 @@ There are two kinds of data:
   measurements such as waiting times.
 
 ```@example statistics
-waits = Variable{Float64}(data = :tally)
+waits = Var{Float64}(data = :tally)
 
 @simulation begin
     for w in (2.0, 4.0, 9.0)
@@ -45,8 +46,8 @@ end
 (waits.stats.n, waits.stats.mean, waits.stats.max)
 ```
 
-A variable keeps its value type: `Variable(0)` holds integers, so use
-`Variable(0.0)` or `Variable{Float64}()` for real numbers.
+A variable keeps its value type: `Var(0)` holds integers, so use `Var(0.0)` or
+`Var{Float64}()` for real numbers.
 
 [Resources](resources.md#Statistics) keep their own statistics in variables, and
 so do [activities](activities.md#Statistics), in an [`ActivityStats`](@ref), and
@@ -81,7 +82,7 @@ Plots.jl. Load Plots to turn it on:
 ```@example statistics
 using Plots
 
-queue = Variable(0; history = true)
+queue = Var(0; history = true)
 
 @process arrival(d) begin
     increment!(queue, 1)

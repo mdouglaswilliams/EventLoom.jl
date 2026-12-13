@@ -54,6 +54,7 @@ release
 
 ```@docs
 Variable
+Var
 ActivityStats
 ProcessStats
 increment!

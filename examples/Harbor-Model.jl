@@ -176,7 +176,7 @@ function run_simulation()
     Random.seed!(SEED)
     @simulation begin
         # current_trace!(true)
-        global cycle_time = Variable{Float64}(data=:tally)
+        global cycle_time = Var{Float64}(data=:tally)
         global dock = Queue{Process}()
         global queue = FifoQueue{Process}()
         @schedule at 0.0 scheduler()

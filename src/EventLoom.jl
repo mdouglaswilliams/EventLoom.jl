@@ -63,7 +63,7 @@ export cancel
 export Resource, request, release
 
 # Variables and statistics
-export Variable, ActivityStats, ProcessStats, increment!, decrement!,
+export Variable, Var, ActivityStats, ProcessStats, increment!, decrement!,
        print_stats, reset_stats!, plot_history
 
 # Information

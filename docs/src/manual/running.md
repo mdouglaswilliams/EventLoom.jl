@@ -166,7 +166,7 @@ is different but repeatable, and the random numbers one process draws don't
 depend on what the others do.
 
 This bank has two tellers and 100 customers. Each run gives one value, the
-average wait, to a tallied [`Variable`](@ref):
+average wait, to a tallied [`Var`](@ref Variable):
 
 ```@example running
 using Random
@@ -195,7 +195,7 @@ function average_wait(run)
     return tellers.wait.stats.mean
 end
 
-waits = Variable{Float64}(data = :tally)
+waits = Var{Float64}(data = :tally)
 for run in 1:1000
     waits[] = average_wait(run)
 end
