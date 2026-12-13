@@ -133,7 +133,9 @@ end
 Accept a message from `caller` with the given `signature`, run the body, and
 send its value to the sender as the response. The sender waits until the body
 has finished, so the body can take simulated time, for example with
-[`work`](@ref). The value of the `@accept` expression is the response.
+[`work`](@ref). The value of the `@accept` expression is the response. A
+`return` in the body ends only the body, not the process, and gives the
+response.
 
 The `signature` is <name>(<arg>...) where `name` is the name associated with
 the message and the `arg`s are bound to the corresponding values in the

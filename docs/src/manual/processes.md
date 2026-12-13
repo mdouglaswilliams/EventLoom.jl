@@ -278,6 +278,9 @@ end
 ```
 
 - `caller` is set to the process that sent the message.
+- `return x` in the body ends only the body, and sends `x` back. The process
+  goes on after the `@accept`. Elsewhere in a process, `return` ends the
+  process.
 - Without a body, as in `@accept caller ping()`, the sender continues as soon
   as its message is accepted, and gets `nothing` back.
 - Messages with the same name are accepted in the order they were sent.
