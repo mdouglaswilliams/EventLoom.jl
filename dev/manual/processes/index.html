@@ -150,7 +150,59 @@ end
 end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">1.0: asks about tea
 1.5: asks about coffee
 2.0: tea costs 6
-3.0: coffee costs 6</code></pre><ul><li><code>caller</code> is set to the process that sent the message.</li><li><code>return x</code> in the body ends only the body, and sends <code>x</code> back. The process goes on after the <code>@accept</code>. Elsewhere in a process, <code>return</code> ends the process.</li><li>Without a body, as in <code>@accept caller ping()</code>, the sender continues as soon as its message is accepted, and gets <code>nothing</code> back.</li><li>Messages with the same name are accepted in the order they were sent. Messages with other names stay in the queue for a later <code>@accept</code>.</li><li>Sending doesn&#39;t disturb a process that is working, holding or suspended. The message waits until that process reaches an <code>@accept</code> for it.</li><li>Sending to a process that has terminated, or to the sender itself, throws an <code>ArgumentError</code>.</li></ul><p><a href="../../examples/">Simple-Send-Accept.jl</a> uses messages to share a lock between ten processes.</p><h2 id="Errors-in-a-process"><a class="docs-heading-anchor" href="#Errors-in-a-process">Errors in a process</a><a id="Errors-in-a-process-1"></a><a class="docs-heading-anchor-permalink" href="#Errors-in-a-process" title="Permalink"></a></h2><p>If an error escapes a process, the process ends and the simulation stops. <a href="../../api/#EventLoom.start_simulation"><code>start_simulation</code></a> throws a <a href="../../internals/#EventLoom.ProcessError"><code>EventLoom.ProcessError</code></a> that names the process and the time, and wraps the original error and its backtrace:</p><pre><code class="language-julia hljs">@process faulty() begin
+3.0: coffee costs 6</code></pre><ul><li><code>caller</code> is set to the process that sent the message.</li><li><code>return x</code> in the body ends only the body, and sends <code>x</code> back. The process goes on after the <code>@accept</code>. Elsewhere in a process, <code>return</code> ends the process.</li><li>Without a body, as in <code>@accept caller ping()</code>, the sender continues as soon as its message is accepted, and gets <code>nothing</code> back.</li><li>Messages with the same name are accepted in the order they were sent. Messages with other names stay in the queue for a later <code>@accept</code>.</li><li>Sending doesn&#39;t disturb a process that is working, holding or suspended. The message waits until that process reaches an <code>@accept</code> for it.</li><li>Sending to a process that has terminated, or to the sender itself, throws an <code>ArgumentError</code>.</li></ul><p><a href="../../examples/">Simple-Send-Accept.jl</a> uses messages to share a lock between ten processes.</p><h3 id="Choosing-between-messages"><a class="docs-heading-anchor" href="#Choosing-between-messages">Choosing between messages</a><a id="Choosing-between-messages-1"></a><a class="docs-heading-anchor-permalink" href="#Choosing-between-messages" title="Permalink"></a></h3><p><a href="../../internals/#EventLoom.@select"><code>EventLoom.@select</code></a> accepts one message of several kinds. Each branch starts with an <code>@accept</code>, and <code>@when</code> gives the condition for it. This store has room for 2 items, so it accepts <code>put</code> while there is room, and <code>take</code> while it has something to give:</p><pre><code class="language-julia hljs">using EventLoom: @select
+
+@process store(capacity) begin
+    items = []
+    while true
+        @select begin
+            @when length(items) &lt; capacity begin
+                @accept caller put(item) begin
+                    push!(items, item)
+                end
+            end
+            @when !isempty(items) begin
+                @accept caller take() begin
+                    popfirst!(items)
+                end
+            end
+            begin
+                @accept caller close()
+                break
+            end
+        end
+    end
+    println(current_time(), &quot;: the store closes&quot;)
+end
+
+@process maker(shop) begin
+    for item in (&quot;cup&quot;, &quot;plate&quot;, &quot;bowl&quot;)
+        @send shop put(item)
+        println(current_time(), &quot;: put the &quot;, item)
+    end
+end
+
+@process taker(shop) begin
+    for _ in 1:3
+        work(1.0)
+        println(current_time(), &quot;: took the &quot;, @send shop take())
+    end
+    @send shop close()
+end
+
+@simulation begin
+    shop = store(2)
+    @schedule at 0.0 shop
+    @schedule at 0.0 maker(shop)
+    @schedule at 0.0 taker(shop)
+    start_simulation()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">0.0: put the cup
+0.0: put the plate
+1.0: put the bowl
+1.0: took the cup
+2.0: took the plate
+3.0: took the bowl
+3.0: the store closes</code></pre><p>The bowl has to wait until the cup has been taken. Both happen at 1.0: the store accepts <code>take</code> and then <code>put</code> without a pause, and the sender it accepted last continues first.</p><ul><li>A branch without <code>@when</code>, such as the one for <code>close</code>, is always open.</li><li>The process takes the message that was sent first of those an open branch accepts, and waits if there is none. The others stay in the queue.</li><li>The rest of the branch runs after the message has been accepted. It is part of the process, so <code>break</code> leaves the loop here.</li><li>The conditions are checked once, when the process reaches <code>@select</code>, and not again while it waits, unlike those of an <a href="../activities/">activity</a>. They normally depend on the process&#39;s own variables, like <code>items</code>.</li><li>It is an error if no condition is true and every branch has one, because the process would wait forever.</li></ul><p><a href="../../examples/">Select-Accept-Bounded-Buffer.jl</a> is a longer example.</p><h2 id="Errors-in-a-process"><a class="docs-heading-anchor" href="#Errors-in-a-process">Errors in a process</a><a id="Errors-in-a-process-1"></a><a class="docs-heading-anchor-permalink" href="#Errors-in-a-process" title="Permalink"></a></h2><p>If an error escapes a process, the process ends and the simulation stops. <a href="../../api/#EventLoom.start_simulation"><code>start_simulation</code></a> throws a <a href="../../internals/#EventLoom.ProcessError"><code>EventLoom.ProcessError</code></a> that names the process and the time, and wraps the original error and its backtrace:</p><pre><code class="language-julia hljs">@process faulty() begin
     work(2.0)
     error(&quot;out of stock&quot;)
 end
@@ -165,4 +217,4 @@ catch err
     println(typeof(e), &quot;: &quot;, e.process.name, &quot; failed at &quot;, e.time)
     println(&quot;  &quot;, e.exception)
 end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">EventLoom.ProcessError: faulty() failed at 2.0
-  ErrorException(&quot;out of stock&quot;)</code></pre><p>Its <code>process</code>, <code>time</code> and <code>exception</code> fields are the process, the time and the original error; printed in full, it shows the original backtrace too. To let a model carry on after an error, catch it inside the process.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../activities/">« Activities</a><a class="docs-footer-nextpage" href="../resources/">Resources »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 13 December 2026 10:48">Sunday 13 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+  ErrorException(&quot;out of stock&quot;)</code></pre><p>Its <code>process</code>, <code>time</code> and <code>exception</code> fields are the process, the time and the original error; printed in full, it shows the original backtrace too. To let a model carry on after an error, catch it inside the process.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../activities/">« Activities</a><a class="docs-footer-nextpage" href="../resources/">Resources »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 13 December 2026 11:13">Sunday 13 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
