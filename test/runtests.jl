@@ -183,6 +183,27 @@ using EventLoom: Resource, @with_resource, Queue, FifoQueue, LifoQueue
         note("$name ends")
     end
 end
+@process taker(r, name, n, p, d) begin
+    @with_resource r n priority=p begin
+        note("$name starts")
+        work(d)
+    end
+end
+@process returner(r) begin                  # gives its 3 units back in parts
+    EventLoom.request(r, 3)
+    work(1.0)
+    EventLoom.release(r)
+    work(1.0)
+    EventLoom.release(r, 2)
+end
+@process badrequest(r, n, p, out) begin
+    out[] = try
+        EventLoom.request(r, n; priority = p)
+        nothing
+    catch e
+        e
+    end
+end
 @process holder(r) begin
     EventLoom.request(r)
     note("holding")
@@ -931,6 +952,140 @@ end
         @test all(sim -> r in sim.resources, sims)
         @test r.registered_in === sims[2]
         @test r.wait.history.data == [0.0, 5.0, 3.0, 3.0]
+    end
+
+    @testset "processes can take several units at once" begin
+        # a takes 2 of 3. b needs 2, so it waits, and c, which needs 1, waits
+        # behind it though 1 is free. At 10 both can start
+        empty!(RUN)
+        r = Resource(3)
+        @simulation begin
+            @schedule at 0.0 taker(r, "a", 2, 0, 10.0)
+            @schedule at 1.0 taker(r, "b", 2, 0, 10.0)
+            @schedule at 2.0 taker(r, "c", 1, 0, 10.0)
+            start_simulation(until = 5.0)
+            @test (r.available.value, r.allocated.value) == (1, 2)
+            @test r.queue_length.value == 2          # processes, not units
+            start_simulation()
+        end
+        @test RUN == ["0.0: a starts", "10.0: b starts", "10.0: c starts"]
+        @test r.wait.history.data == [0.0, 9.0, 8.0]
+        @test r.allocated.history.data == [0, 2, 0, 2, 3, 1, 0]
+        @test (r.available.value, r.allocated.value) == (3, 0)
+        # An unlimited resource counts them
+        u = Resource()
+        @simulation begin
+            @schedule at 0.0 taker(u, "a", 5, 0, 2.0)
+            start_simulation()
+        end
+        @test (u.allocated.stats.max, u.allocated.value) == (5, 0)
+    end
+
+    @testset "units can be given back in parts" begin
+        empty!(RUN)
+        r = Resource(3)
+        @simulation begin
+            @schedule at 0.0 returner(r)
+            @schedule at 0.5 taker(r, "a", 1, 0, 5.0)
+            @schedule at 0.5 taker(r, "b", 2, 0, 5.0)
+            start_simulation()
+        end
+        @test RUN == ["1.0: a starts", "2.0: b starts"]
+    end
+
+    @testset "higher priorities are served first" begin
+        empty!(RUN)
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 taker(r, "a", 1, 0, 10.0)
+            for (name, p) in (("b", 0), ("c", 2), ("d", -1), ("e", 2), ("f", 0.5))
+                @schedule at 1.0 taker(r, name, 1, p, 1.0)
+            end
+            start_simulation()
+        end
+        # c doesn't take the unit from a; c and e tie, in the order they asked
+        @test RUN == ["0.0: a starts", "10.0: c starts", "11.0: e starts",
+                      "12.0: f starts", "13.0: b starts", "14.0: d starts"]
+        # b waits for 2 units with 1 free. c has the same priority, so it
+        # waits behind b. d's is higher, so it takes the free unit at once
+        empty!(RUN)
+        r = Resource(2)
+        @simulation begin
+            @schedule at 0.0 taker(r, "a", 1, 0, 10.0)
+            @schedule at 1.0 taker(r, "b", 2, 0, 1.0)
+            @schedule at 2.0 taker(r, "c", 1, 0, 1.0)
+            @schedule at 3.0 taker(r, "d", 1, 1, 1.0)
+            start_simulation()
+        end
+        @test RUN == ["0.0: a starts", "3.0: d starts", "10.0: b starts",
+                      "11.0: c starts"]
+    end
+
+    @testset "interrupting the first in the queue lets the next ones go" begin
+        # b, which needs both units, holds up c and d. When b is interrupted at
+        # 3, c takes the free unit. b is resumed at 4 and asks again, behind d
+        empty!(RUN)
+        r = Resource(2)
+        out = Ref{Any}()
+        @simulation begin
+            b = taker(r, "b", 2, 0, 1.0)
+            @schedule at 0.0 taker(r, "a", 1, 0, 10.0)
+            @schedule at 1.0 b
+            @schedule at 2.0 taker(r, "c", 1, 0, 3.0)
+            @schedule at 2.0 taker(r, "d", 1, 0, 1.0)
+            @schedule at 3.0 snatch(b, out)
+            start_simulation(until = 4.0)
+            EventLoom.resume(b, out[])
+            start_simulation()
+        end
+        @test RUN == ["0.0: a starts", "3.0: snatched", "3.0: c starts",
+                      "6.0: d starts", "10.0: b starts"]
+        @test r.wait.history.data == [0.0, 1.0, 4.0, 9.0]
+        @test (length(r.queue), r.queue_length.value, r.available.value) == (0, 0, 2)
+    end
+
+    @testset "requests and releases check their arguments" begin
+        r = Resource(2, "pair")
+        out = Ref{Any}()
+        for (n, p) in ((0, 0), (-1, 0), (3, 0), (1, NaN))
+            @simulation begin
+                @schedule at 0.0 badrequest(r, n, p, out)
+                start_simulation()
+            end
+            @test out[] isa ArgumentError
+        end
+        @test (r.available.value, r.allocated.value, r.wait.stats.n) == (2, 0, 0)
+        @simulation begin
+            @schedule at 0.0 badrequest(r, 1, 0, out)
+            start_simulation()
+            @test isnothing(out[])
+            @test_throws ArgumentError release(r, 2)
+            @test_throws ArgumentError release(r, 0)
+            @test r.allocated.value == 1
+            release(r)
+        end
+        @test_throws ArgumentError @macroexpand @with_resource r
+        @test_throws ArgumentError @macroexpand @with_resource r 1 2 begin end
+        @test_throws ArgumentError @macroexpand @with_resource r prio=2 begin end
+    end
+
+    @testset "the trace shows the number of units" begin
+        out = mktemp() do path, io
+            redirect_stdout(io) do
+                @simulation begin
+                    current_trace!(true)
+                    r = Resource(3, "cranes")
+                    @schedule at 0.0 taker(r, "a", 2, 0, 1.0)
+                    @schedule at 5.0 taker(r, "b", 1, 0, 1.0)
+                    start_simulation()
+                end
+            end
+            close(io)
+            read(path, String)
+        end
+        @test occursin("acquired 2 units of Resource cranes\n", out)
+        @test occursin("released 2 units of Resource cranes\n", out)
+        @test occursin("acquired Resource cranes\n", out)
     end
 
     @testset "Resource can skip its histories" begin

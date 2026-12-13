@@ -11,27 +11,29 @@
 # information.
 
 # Resources
-# This is a simple resource implementation that only allows unit allocations
-# and deallocations.
 
 """
-A process's request for a unit of a resource, while it waits in the queue.
+A process's request for units of a resource, while it waits in the queue.
 
 # Fields
 - `time::Float64`: when the process first asked
 - `process::Process`: the process waiting
-- `granted::Bool`: true once [`release`](@ref) has handed it a unit
+- `units::Int64`: the number of units it asked for
+- `priority::Float64`: its priority; higher ones are served first
+- `granted::Bool`: true once it has been handed its units
 - `recorded::Bool`: true once its wait is in the resource's `wait` variable
 """
 mutable struct Allocation
     time::Float64
     process::Process
+    units::Int64
+    priority::Float64
     granted::Bool
     recorded::Bool
 end
 
-Allocation(time::Float64, process::Process) =
-    Allocation(time, process, false, false)
+Allocation(time::Float64, process::Process, units::Int64, priority::Float64) =
+    Allocation(time, process, units, priority, false, false)
 
 "Record the wait of a queued request in `resource.wait`, once."
 function _record_wait!(resource, queued::Allocation)
@@ -47,13 +49,14 @@ end
     Resource(name = "resource"; history = true)
 
 A resource with a fixed number of units, such as tellers in a bank, that
-processes take one at a time with [`request`](@ref) or
+processes take, one or more at a time, with [`request`](@ref) or
 [`@with_resource`](@ref) and give back with [`release`](@ref). Without
 `units`, the resource is unlimited and never makes a process wait. `units`
 must be at least 1.
 
-Processes waiting for a unit are served in the order they asked. The resource
-keeps its statistics in [`Variable`](@ref)s:
+Waiting processes are served by priority, highest first, and in the order they
+asked among equal priorities; see [`request`](@ref). The resource keeps its
+statistics in [`Variable`](@ref)s:
 
 - `available`: the units free, weighted by time;
 - `allocated`: the units in use, weighted by time, with a history;
@@ -107,71 +110,133 @@ end
 Base.show(io::IO, res::Resource) =
     print(io, "Resource $(res.name)")
 
-"Allocate a unit of the resource to a process."
-function allocate(resource::Resource, process::Process)
+# How the trace shows units of a resource: the number only if it isn't 1
+_units_of(resource, units) =
+    units == 1 ? string(resource) : "$units units of $resource"
+
+"Allocate units of the resource to a process."
+function allocate(resource::Resource, process::Process, units::Int64)
     if current_trace()
         @printf("%9.3f: %s acquired %s\n", current_time(),
-                process, resource)
+                process, _units_of(resource, units))
     end
     if resource.available.value < typemax(Int64)
-        decrement!(resource.available, 1)
+        decrement!(resource.available, units)
     end
-    increment!(resource.allocated, 1)
+    increment!(resource.allocated, units)
 end
 
 """
-Deallocate a unit of the resource. `releaser` is the process or event that
+Deallocate units of the resource. `releaser` is the process or event that
 released it (shown in the trace), or `nothing`.
 """
 function deallocate(resource::Resource,
-                    releaser::Union{ActiveElement, Nothing})
+                    releaser::Union{ActiveElement, Nothing}, units::Int64)
     if current_trace()
         @printf("%9.3f: %s released %s\n", current_time(),
-                releaser, resource)
+                releaser, _units_of(resource, units))
     end
     if resource.available.value < typemax(Int64)
-        increment!(resource.available, 1)
+        increment!(resource.available, units)
     end
-    decrement!(resource.allocated, 1)
+    decrement!(resource.allocated, units)
 end
 
 """
-    request(resource::Resource)
+    request(resource::Resource, units = 1; priority = 0)
 
-Take a unit of the resource for the current process. If no unit is free, the
-process waits in the resource's queue until [`release`](@ref) hands it one.
+Take `units` units of the resource, all at once, for the current process. If
+they aren't free, the process waits in the resource's queue until they are.
 Each request records its waiting time, which may be zero, in `resource.wait`.
 Call it from a process only.
+
+Waiting processes are served by `priority`, highest first, and in the order
+they asked among equal priorities. The process at the front of the queue is
+always served next: while it waits for the units it needs, those behind it
+wait too, even if there are enough units for them, so a process that needs many
+units isn't passed over for ever. A higher priority doesn't take units away
+from a process that has them.
+
+Throws an `ArgumentError` if `units` is less than 1 or more than the resource
+has.
 
 A waiting process can be taken out of the queue with [`interrupt`](@ref);
 when it is resumed, it asks again.
 """
-function request(resource::Resource)
+function request(resource::Resource, units::Integer = 1; priority::Real = 0)
     process = current_process()
     isnothing(process) &&
         error("request must be called within a process")
-    if resource.available.value > 0
-        allocate(resource, process)
+    1 <= units <= resource.units ||
+        throw(ArgumentError("can't request $units units of $resource: ask for " *
+                            "1 to $(resource.units)"))
+    isnan(priority) && throw(ArgumentError("the priority can't be NaN"))
+    units = Int64(units)
+    priority = Float64(priority)
+    if _can_take(resource, units, priority)
+        allocate(resource, process, units)
         resource.wait.value = 0.0
         return nothing
     end
     sim = _sim()
-    queued = Allocation(current_time(), process)
+    queued = Allocation(current_time(), process, units, priority)
     while true
         process_state!(process, :delayed)
-        push!(resource.queue, queued)
+        _enqueue!(resource.queue, queued)
         increment!(resource.queue_length, 1)
         _register!(sim, resource)            # so the run can find it at the end
         yieldto(sim.control_task)
-        queued.granted && return nothing     # release handed it a unit
-        # Interrupted while waiting, then resumed: take a free unit, or wait
-        # again at the back of the queue
-        if resource.available.value > 0
-            allocate(resource, process)
+        queued.granted && return nothing     # _serve_queue! handed it its units
+        # Interrupted while waiting, then resumed: take the units if it can, or
+        # wait again behind the others with its priority
+        if _can_take(resource, units, priority)
+            allocate(resource, process, units)
             _record_wait!(resource, queued)
             return nothing
         end
     end
+end
+
+"""
+    _can_take(resource::Resource, units::Int64, priority::Float64)
+
+Return `true` if a new request can be met at once: the units are free, and no
+process is waiting that would be served before it.
+"""
+_can_take(resource::Resource, units::Int64, priority::Float64) =
+    resource.available.value >= units &&
+    (isempty(resource.queue) || priority > first(resource.queue).priority)
+
+"Add a request to a queue, behind those with the same or a higher priority."
+function _enqueue!(queue::Vector{Allocation}, queued::Allocation)
+    # From the back, so it takes no time when all the priorities are the same
+    i = length(queue)
+    while i > 0 && queue[i].priority < queued.priority
+        i -= 1
+    end
+    insert!(queue, i + 1, queued)
+    return nothing
+end
+
+"""
+    _serve_queue!(resource::Resource)
+
+Hand units to the processes at the front of the queue, which continue now, for
+as long as there are enough for the first one.
+"""
+function _serve_queue!(resource::Resource)
+    while !isempty(resource.queue) &&
+          resource.available.value >= first(resource.queue).units
+        queued = popfirst!(resource.queue)
+        # Record every wait, including zero waits, as request does (unless the
+        # end of an earlier run recorded it already)
+        _record_wait!(resource, queued)
+        queued.granted = true
+        decrement!(resource.queue_length, 1)
+        allocate(resource, queued.process, queued.units)
+        schedule_now(queued.process.notice)
+    end
+    return nothing
 end
 
 """
@@ -201,6 +266,8 @@ function _leave_queue!(sim::Simulation, process::Process)
         if !isnothing(ndx)
             deleteat!(resource.queue, ndx)
             decrement!(resource.queue_length, 1)
+            # It may have been holding up processes that need fewer units
+            _serve_queue!(resource)
             return true
         end
     end
@@ -296,39 +363,44 @@ function reset_stats!(resource::Resource)
 end
 
 """
-    release(resource::Resource)
+    release(resource::Resource, units = 1)
 
-Give back a unit of the resource. If processes are waiting for it, the unit
-goes to the one that has waited longest, which continues now.
+Give back `units` units of the resource. Waiting processes that can now have
+the units they need, in the order [`request`](@ref) describes, get them and
+continue now. A process can give back the units it took a few at a time.
 
-It can be called from a process or an event. Throws an `ArgumentError` if no
-units of the resource are allocated.
+It can be called from a process or an event. Throws an `ArgumentError` if
+`units` is less than 1 or more than the number allocated.
 """
-function release(resource::Resource)
-    resource.allocated.value > 0 ||
+function release(resource::Resource, units::Integer = 1)
+    units >= 1 ||
+        throw(ArgumentError("can't release $units units of $resource: " *
+                            "release at least 1"))
+    allocated = resource.allocated.value
+    allocated > 0 ||
         throw(ArgumentError("$resource has no allocated units to release"))
+    units <= allocated ||
+        throw(ArgumentError("can't release $units units of $resource: only " *
+                            "$allocated allocated"))
     notice = current_notice()
-    deallocate(resource, isnothing(notice) ? nothing : notice.element)
-    if length(resource.queue) > 0
-        queued = popfirst!(resource.queue)
-        # Record every wait, including zero waits, as request does (unless the
-        # end of an earlier run recorded it already)
-        _record_wait!(resource, queued)
-        queued.granted = true
-        decrement!(resource.queue_length, 1)
-        allocate(resource, queued.process)
-        schedule_now(queued.process.notice)
-    end
+    deallocate(resource, isnothing(notice) ? nothing : notice.element,
+               Int64(units))
+    _serve_queue!(resource)
+    return nothing
 end
 
 """
     @with_resource resource begin
         body
     end
+    @with_resource resource units priority=p begin
+        body
+    end
 
-Take a unit of `resource` with [`request`](@ref), waiting if none is free, run
-the body, and give the unit back with [`release`](@ref), even if the body
-throws. Use it in a process.
+Take a unit of `resource`, or `units` of them, with [`request`](@ref), waiting
+if they aren't free, run the body, and give them back with [`release`](@ref),
+even if the body throws. `units` and `priority` can each be left out. Use it in
+a process.
 
 # Example
 ```julia
@@ -337,15 +409,36 @@ throws. Use it in a process.
         work(5.0)                    # served by a teller for 5 time units
     end
 end
+
+@process big_ship(cranes) begin
+    @with_resource cranes 2 priority=1 begin
+        work(8.0)                    # unloaded by 2 cranes, ahead of others
+    end
+end
 ```
 """
-macro with_resource(resource, body)
+macro with_resource(resource, args...)
+    usage = "@with_resource takes a resource, then optionally a number of " *
+            "units and priority=p, then a body"
+    isempty(args) && throw(ArgumentError(usage))
+    units, priority = 1, 0
+    for (i, arg) in enumerate(args[1:end-1])
+        if Meta.isexpr(arg, :(=)) && arg.args[1] === :priority
+            priority = arg.args[2]
+        elseif i == 1 && !Meta.isexpr(arg, :(=))
+            units = arg
+        else
+            throw(ArgumentError("$usage, given $arg"))
+        end
+    end
     quote
-        request($(esc(resource)))
-        try
-            $(esc(body))
-        finally
-            release($(esc(resource)))
+        let resource = $(esc(resource)), units = $(esc(units))
+            request(resource, units; priority = $(esc(priority)))
+            try
+                $(esc(args[end]))
+            finally
+                release(resource, units)
+            end
         end
     end
 end
