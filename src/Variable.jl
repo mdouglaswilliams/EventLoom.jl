@@ -90,6 +90,14 @@ end
 Variable(value::T; kwargs...) where {T<:Real} = Variable{T}(value; kwargs...)
 
 """
+    Var
+
+A shorter name for [`Variable`](@ref): `Var(0)` is `Variable(0)`, and
+`Var{Float64}()` is `Variable{Float64}()`.
+"""
+const Var = Variable
+
+"""
     _clock(var::Variable)
 
 Return the time of the simulation `var` follows, or `nothing` if it has not

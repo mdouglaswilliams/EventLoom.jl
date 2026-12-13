@@ -1153,6 +1153,12 @@ end
         @test Variable(5; data = :tally).value == 5
     end
 
+    @testset "Var is Variable" begin
+        @test Var === Variable
+        @test Var(5) isa Variable{Int}
+        @test Var{Float64}(; data = :tally)[] === 0.0
+    end
+
     @testset "Variable without a value can keep history" begin
         v = Variable{Float64}(; history = true)
         @test v.value == 0.0
@@ -2380,8 +2386,8 @@ end
             "current_trace", "current_trace!",
             "work", "hold", "suspend", "interrupt", "resume", "cancel",
             "Resource", "request", "release",
-            "Variable", "ActivityStats", "ProcessStats", "increment!", "decrement!", "print_stats",
-            "reset_stats!",
+            "Variable", "Var", "ActivityStats", "ProcessStats", "increment!", "decrement!",
+            "print_stats", "reset_stats!",
             "plot_history",
             "greet", "seed"]))
         exported = Set(filter(!=(:EventLoom), names(EventLoom)))

@@ -122,8 +122,8 @@ function run_simulation(n1::Integer, n2::Integer)
     println("Number of runs = $n1, number of customers = $n2")
     println("Single Queue Teller Bank Model")
     @simulation begin
-        avg_tellers = Variable{Float64}(data=:tally, history=true)
-        max_tellers = Variable{Int64}(data=:tally, history=true)
+        avg_tellers = Var{Float64}(data=:tally, history=true)
+        max_tellers = Var{Int64}(data=:tally, history=true)
         for i = 1:n1
             global run_number = i
             @simulation begin

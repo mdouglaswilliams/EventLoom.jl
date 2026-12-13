@@ -50,7 +50,7 @@ change.
 ## Queues
 
 The queues aren't exported, because their names clash with DataStructures.jl.
-Each keeps its length in a [`Variable`](@ref), `q.n`, for statistics.
+Each keeps its length in a [`Var`](@ref Variable), `q.n`, for statistics.
 
 ```@docs
 Queue
