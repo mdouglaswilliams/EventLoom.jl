@@ -444,7 +444,8 @@ in_bank.stats.mean                    # 5 visitor-time-units over 4 time units
 - `Variable(x)` weights each value by how long it lasts, as for a queue length.
 - `Variable(x; data = :tally)` records each value once, as for waiting times.
 - Add `history = true` to keep every value, for plotting.
-- Set the value with `v.value = x`, `increment!(v, dx)` or `decrement!(v, dx)`.
+- Read the value with `v[]`, and set it with `v[] = x`, `increment!(v, dx)` or
+  `decrement!(v, dx)`. `v.value` is the same as `v[]`.
 - Read the statistics with `v.stats.mean`, `.variance`, `.stddev`, `.min`,
   `.max` and `.n`, during or after the simulation, or print them all with
   `print_stats(v)`. For time-weighted variables, `n` is the time covered.
@@ -572,7 +573,7 @@ end
 
 times = Variable{Float64}(data = :tally)
 for run in 1:1000
-    times.value = @simulation begin
+    times[] = @simulation begin
         @schedule at 0.0 errand(run)
         start_simulation()
         current_time()

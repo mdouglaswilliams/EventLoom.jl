@@ -197,7 +197,7 @@ end
 
 waits = Variable{Float64}(data = :tally)
 for run in 1:1000
-    waits.value = average_wait(run)
+    waits[] = average_wait(run)
 end
 print_stats(waits; title = "Average wait over 1000 runs")
 ```

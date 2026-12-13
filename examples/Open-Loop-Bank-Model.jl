@@ -130,8 +130,8 @@ function run_simulation(n1::Integer, n2::Integer)
                 global tellers = Resource("tellers")
                 @schedule at 0.0 generator(n2)
                 start_simulation()
-                avg_tellers.value = tellers.allocated.stats.mean
-                max_tellers.value = tellers.allocated.stats.max
+                avg_tellers[] = tellers.allocated.stats.mean
+                max_tellers[] = tellers.allocated.stats.max
             end
         end
         print_stats(avg_tellers, title="Average Tellers Statistics")

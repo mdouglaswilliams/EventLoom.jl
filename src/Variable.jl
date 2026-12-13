@@ -22,6 +22,9 @@ A variable automatically maintains the history and statistics of its value over
 time. `Variable(value)` takes `T` from the value; without a value, the variable
 starts at `zero(T)`.
 
+Read the value with `v[]` and set it with `v[] = x`, which records it; `v[] += x`
+works too. `v.value` is the same as `v[]`.
+
 `data` is `:accumulate` for time-weighted data (e.g. a queue length), `:tally`
 for one observation per assignment (the initial value counts as one), or
 `:none`.
@@ -204,19 +207,22 @@ function Base.setproperty!(var::Variable{T}, name::Symbol, value) where T<:Real
     return nothing
 end
 
+# v[] reads the value and v[] = x sets and records it, as for a Ref
+Base.getindex(var::Variable) = var.value
+Base.setindex!(var::Variable, value) = (var.value = value; var)
+
 """
     increment!(var::Variable, x)
 
-Add `x` to the value of `var`, as `var.value += x` does, and return the new
-value.
+Add `x` to the value of `var`, as `var[] += x` does, and return the new value.
 """
 increment!(var::Variable, x) = var.value += x
 
 """
     decrement!(var::Variable, x)
 
-Subtract `x` from the value of `var`, as `var.value -= x` does, and return the
-new value.
+Subtract `x` from the value of `var`, as `var[] -= x` does, and return the new
+value.
 """
 decrement!(var::Variable, x) = var.value -= x
 
