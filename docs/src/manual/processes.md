@@ -103,7 +103,7 @@ a second ship arriving doubles the time the first has left.
 
 A process waiting for a [resource](resources.md) can be interrupted too. It is
 taken out of the resource's queue, and the notice's `time` is 0. Resumed, it
-asks for the resource again, at the back of the queue. A process that is never
+asks for the resource again, behind the others with its priority. A process that is never
 resumed has simply left, like a customer who gives up waiting.
 
 So can a process waiting to accept a [message](#Messages-between-processes).

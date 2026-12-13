@@ -240,6 +240,18 @@ releases the unit. Processes that are waiting are served in the order they
 asked. `request(r)` and `release(r)` are the two halves, if you need them
 separately.
 
+To take several units at once, or to go ahead of others in the queue, add a
+number of units or a priority. The highest priority is served first:
+
+| | |
+|---|---|
+| `@with_resource r 2 begin ... end` | `request(r, 2)`, `release(r, 2)` |
+| `@with_resource r priority=1 begin ... end` | `request(r; priority = 1)`, `release(r)` |
+| `@with_resource r 2 priority=1 begin ... end` | `request(r, 2; priority = 1)`, `release(r, 2)` |
+
+A process that needs several units isn't overtaken by later ones that need
+fewer, and a higher priority doesn't take units from a process that has them.
+
 Here is a bank with two tellers and 100 customers:
 
 ```julia

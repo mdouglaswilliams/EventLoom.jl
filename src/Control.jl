@@ -468,8 +468,9 @@ Interrupt the execution of a waiting process and return its notice, to pass to
   future event list, and the notice's `time` is set to the time remaining.
 - A process waiting for a [`Resource`](@ref) is taken out of the resource's
   queue, and the notice's `time` is 0. Resumed, it asks for the resource
-  again: it takes a free unit or joins the back of the queue. Its wait, from
-  its first request, is recorded once it gets a unit. A process that is never
+  again: it takes the units if it can, or joins the queue behind the others
+  with its priority. Its wait, from its first request, is recorded once it
+  gets them. A process that is never
   resumed has simply left the queue, for example a customer who gives up.
 - A process waiting in `EventLoom.@accept` for a message stops waiting, and
   the notice's `time` is 0. Resumed, it waits again, and takes at once a

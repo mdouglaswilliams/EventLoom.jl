@@ -1,8 +1,9 @@
 # Resources
 
 A [`Resource`](@ref) has a fixed number of units, such as tellers in a bank,
-that processes take one at a time. If none is free, a process waits in the
-resource's queue, and waiting processes are served in the order they asked.
+that processes take, one or more at a time. If there aren't enough free, a
+process waits in the resource's queue. Waiting processes are served in the order
+they asked, unless you give them [priorities](#Priorities).
 
 ## Using a resource
 
@@ -37,6 +38,67 @@ another. `release` can also be called from an event.
 `Resource("name")`, without a number of units, is unlimited: it never makes a
 process wait, and only counts the units in use.
 
+## Several units at once
+
+A process can take several units together, such as a ship that needs two cranes.
+Give the number after the resource. The process waits until it can have all of
+them:
+
+```@example resources
+@process ship(name, n, cranes) begin
+    @with_resource cranes n begin
+        println(current_time(), ": ", name, " starts with ", n)
+        work(4.0)
+    end
+    println(current_time(), ": ", name, " is done")
+end
+
+cranes = Resource(3, "cranes")
+
+@simulation begin
+    @schedule at 0.0 ship("Aurora", 2, cranes)
+    @schedule at 1.0 ship("Borealis", 2, cranes)
+    @schedule at 2.0 ship("Comet", 1, cranes)
+    start_simulation()
+end
+```
+
+One crane is free when the Comet arrives, but it doesn't overtake the Borealis,
+which asked first. Otherwise, a steady stream of small ships could keep a big
+one waiting for ever.
+
+With the two halves, it is `request(cranes, 2)` and `release(cranes, 2)`. The
+units can also be given back a few at a time. Asking for more units than the
+resource has throws an `ArgumentError`.
+
+## Priorities
+
+Give a `priority` to serve some processes before others. The highest is served
+first, and equal ones in the order they asked. It is 0 if you don't give one:
+
+```@example resources
+@process patient(name, p, doctors) begin
+    @with_resource doctors priority=p begin
+        println(current_time(), ": ", name, " is seen")
+        work(5.0)
+    end
+end
+
+doctors = Resource(1, "doctors")
+
+@simulation begin
+    @schedule at 0.0 patient("Ann", 0, doctors)
+    @schedule at 1.0 patient("Bob", 0, doctors)
+    @schedule at 2.0 patient("Cy, an emergency,", 1, doctors)
+    start_simulation()
+end
+```
+
+Cy goes ahead of Bob, but doesn't take the doctor away from Ann: a process keeps
+its units until it releases them. To use both, write
+`@with_resource doctors 2 priority=1 begin ... end`, or
+`request(doctors, 2; priority = 1)`.
+
 ## Statistics
 
 Each resource keeps statistics in four [variables](statistics.md):
@@ -48,7 +110,7 @@ Each resource keeps statistics in four [variables](statistics.md):
 | `queue_length` | the processes waiting, weighted by time, with a history |
 | `wait` | one waiting time per request, with a history |
 
-A wait is recorded when the process gets its unit. A process still in the
+A wait is recorded when the process gets its units. A process still in the
 queue when [`start_simulation`](@ref) returns, for example when the run is
 stopped at a time limit, has the time it has waited so far recorded then, so
 the longest waits aren't left out. If you call `start_simulation` again to
