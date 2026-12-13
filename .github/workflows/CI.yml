@@ -29,6 +29,7 @@ jobs:
           - '1'      # Latest release
         os:
           - ubuntu-latest
+          - windows-latest
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -37,3 +38,31 @@ jobs:
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
+
+  examples:
+    name: Examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GKSwstype: '100'   # Lets Plots (GR) draw without a display
+      JULIA_PROJECT: ${{ github.workspace }}/../examples-env   # Outside the checkout
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Install dependencies
+        run: julia -e 'using Pkg; Pkg.develop(path="."); Pkg.add(["Distributions", "Plots"])'
+      - name: Run the examples
+        shell: bash
+        # Run them all, even if one fails, and then fail if any did
+        run: |
+          failed=0
+          for example in examples/*.jl; do
+            echo "::group::$example"
+            julia "$example" || { failed=1; bad="$example"; }
+            echo "::endgroup::"
+            if [ -n "$bad" ]; then echo "::error file=$bad::$bad failed"; bad=; fi
+          done
+          exit $failed
