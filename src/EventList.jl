@@ -78,6 +78,22 @@ function _pop_live!(heap::EventHeap)
 end
 
 """
+    _next_time(heap::EventHeap)
+
+Return the time of the earliest notice that isn't stale, or `Inf` if there is
+none. Stale entries ahead of it are removed.
+"""
+function _next_time(heap::EventHeap)
+    entries = heap.entries
+    while !isempty(entries)
+        entry = entries[1]
+        _live(entry) && return entry.time
+        _pop_min!(entries)
+    end
+    return Inf
+end
+
+"""
     notices(heap::EventHeap)
 
 Return the notices in the heap that aren't stale, earliest first. Takes time

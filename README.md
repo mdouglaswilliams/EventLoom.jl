@@ -397,6 +397,38 @@ Here `status` is `false`. `EventLoom.succeed()` and `EventLoom.fail()` are
 short for `stop_simulation(true)` and `stop_simulation(false)`. A process that
 stops the simulation ends there.
 
+To end a run at a given time, use `start_simulation(until = t)`. It runs
+everything due up to and including `t` and sets the clock to `t`. Call it again
+with a later time to carry on. `reset_stats!` starts the statistics of a
+variable or resource again, so a model can warm up before you measure it:
+
+```julia
+@process client(tellers) begin
+    @with_resource tellers begin
+        work(3.0)
+    end
+end
+
+@event arrivals(tellers) begin
+    @schedule now client(tellers)
+    @schedule in 2.0 arrivals(tellers)
+end
+
+tellers = Resource(2, "tellers")
+@simulation begin
+    @schedule at 0.0 arrivals(tellers)
+    start_simulation(until = 100.0)       # warm up
+    reset_stats!(tellers)
+    start_simulation(until = 1100.0)      # measure for 1000 time units
+end
+
+tellers.allocated.stats.mean              # tellers busy, on average
+```
+
+```
+1.5
+```
+
 ## Many runs
 
 A Monte Carlo simulation runs a model many times with different random numbers,
@@ -466,7 +498,7 @@ end
 | Running | `start_simulation`, `stop_simulation`, `current_time`, `current_trace`, `current_trace!` |
 | Process control | `work`, `hold`, `suspend`, `interrupt`, `resume` |
 | Resources | `Resource`, `request`, `release` |
-| Statistics | `Variable`, `increment!`, `decrement!`, `print_stats`, `plot_history` |
+| Statistics | `Variable`, `increment!`, `decrement!`, `print_stats`, `reset_stats!`, `plot_history` |
 | Information | `greet` |
 | Random numbers | `seed` |
 

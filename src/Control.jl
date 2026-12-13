@@ -317,11 +317,16 @@ function _failed!(exception, backtrace)
 end
 
 """
-    start_simulation()
+    start_simulation(; until = Inf)
 
 This is the main simulation loop. It runs events and processes in time order
 until there are none left or the simulation is stopped, and returns the status
 given to [`stop_simulation`](@ref), or `nothing`.
+
+With `until`, the run ends at that time: everything due up to and including
+`until` runs, later events and processes stay scheduled, and the clock is set
+to `until`, even if nothing is left to run. A simulation stopped before then
+keeps the time it was stopped. `until` can't be earlier than the current time.
 
 An error in an event stops the run and is rethrown. An error in a process
 stops the run too, and is thrown as a [`ProcessError`](@ref), which names the
@@ -330,18 +335,31 @@ process.
 When the run ends, each process still waiting for a [`Resource`](@ref) has the
 time it has waited so far recorded in the resource's `wait` variable.
 
-Called again after a stop, it continues the run from where it stopped. The
+Called again, after a stop or with a later `until`, it continues the run from where it stopped. The
 waits recorded for processes still queued are then replaced by their full
 waits.
+
+# Example
+```julia
+@simulation begin
+    @schedule at 0.0 arrivals(tellers)
+    start_simulation(until = 100.0)      # warm up
+    reset_stats!(tellers)
+    start_simulation(until = 1100.0)     # gather statistics for 1000
+end
+```
 """
-function start_simulation()
+function start_simulation(; until::Real = Inf)
     sim = _sim()
+    until >= sim.time ||
+        throw(ArgumentError("until ($until) must not be earlier than the " *
+                            "current time ($(sim.time))"))
     _retract_pending_waits!(sim)
     sim.status = nothing
     sim.error = nothing
     sim.running = true
     try
-        _run!(sim)
+        _run!(sim, Float64(until))
     finally
         # Also when an event or process failed
         sim.running = false
@@ -352,9 +370,17 @@ function start_simulation()
     return sim.status
 end
 
-"Run the events and processes of `sim` until none are left or it is stopped."
-function _run!(sim::Simulation)
+"""
+    _run!(sim::Simulation, until::Float64)
+
+Run the events and processes of `sim` until none are left, the next is later
+than `until`, or it is stopped. Unless it is stopped, the clock ends at
+`until`, if that is finite.
+"""
+function _run!(sim::Simulation, until::Float64)
     while sim.running
+        until < Inf && isempty(sim.now_event_list) &&
+            _next_time(sim.future_event_list) > until && break
         # The now event list first, then the future event list; when both are
         # empty, there are no more events
         notice = isempty(sim.now_event_list) ?
@@ -397,6 +423,7 @@ function _run!(sim::Simulation)
         sim.notice = nothing
         sim.process = nothing
     end
+    sim.running && until < Inf && (sim.time = until)
     return nothing
 end
 

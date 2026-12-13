@@ -213,7 +213,8 @@ end
 The waits recorded in `resource.wait` at the end of a run for the requests
 `queued`, which were still waiting, with the value, statistics and history
 length the variable had before, so [`_retract_pending_waits!`](@ref) can take
-them out again.
+them out again. `recorded_in` is the statistics object they were recorded in,
+which [`reset_stats!`](@ref) replaces.
 """
 struct PendingWaits
     resource::Resource
@@ -222,6 +223,7 @@ struct PendingWaits
     value::Float64
     stats::TalliedStats{Float64}
     history_length::Int
+    recorded_in::TalliedStats{Float64}
 end
 
 """
@@ -240,7 +242,8 @@ function _record_pending_waits!(sim::Simulation)
         pending = PendingWaits(resource, queued,
                                [sim.time - q.time for q in queued],
                                wait.value, copy(wait.stats),
-                               isnothing(history) ? 0 : length(history.data))
+                               isnothing(history) ? 0 : length(history.data),
+                               wait.stats)
         foreach(q -> _record_wait!(resource, q), queued)
         push!(sim.pending_waits, pending)
     end
@@ -262,6 +265,11 @@ function _retract_pending_waits!(sim::Simulation)
     for pending in sim.pending_waits
         wait = pending.resource.wait
         stats = wait.stats
+        if stats !== pending.recorded_in
+            # Reset since, so there is nothing to take out
+            foreach(q -> q.granted || (q.recorded = false), pending.queued)
+            continue
+        end
         stats.n == pending.stats.n + length(pending.queued) || continue
         _restore!(stats, pending.stats)
         history = wait.history
@@ -277,6 +285,14 @@ function _retract_pending_waits!(sim::Simulation)
     end
     empty!(sim.pending_waits)
     return nothing
+end
+
+function reset_stats!(resource::Resource)
+    foreach(reset_stats!, (resource.available, resource.allocated,
+                           resource.queue_length, resource.wait))
+    # Waits recorded at the end of a run are gone, so they are to be recorded
+    foreach(queued -> queued.recorded = false, resource.queue)
+    return resource
 end
 
 """

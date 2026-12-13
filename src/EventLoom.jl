@@ -60,7 +60,8 @@ export work, hold, suspend, interrupt, resume
 export Resource, request, release
 
 # Variables and statistics
-export Variable, increment!, decrement!, print_stats, plot_history
+export Variable, increment!, decrement!, print_stats, reset_stats!,
+       plot_history
 
 # Information
 export greet, seed

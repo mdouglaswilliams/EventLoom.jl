@@ -220,6 +220,44 @@ new value.
 """
 decrement!(var::Variable, x) = var.value -= x
 
+# The same kind of statistics or history, with no data yet. A time-weighted one
+# starts from the current value.
+_fresh(::Nothing, _) = nothing
+_fresh(::AccumulatedStats{T}, value::T) where {T<:Real} = AccumulatedStats{T}(value)
+_fresh(::TalliedStats{T}, ::T) where {T<:Real} = TalliedStats{T}()
+_fresh(::AccumulatedHistory{T}, value::T) where {T<:Real} = AccumulatedHistory{T}(value)
+_fresh(::TalliedHistory{T}, ::T) where {T<:Real} = TalliedHistory{T}()
+
+"""
+    reset_stats!(var::Variable)
+    reset_stats!(resource::Resource)
+    reset_stats!(queue)
+
+Start the statistics and history again from now, for example at the end of a
+warm-up period, so the results leave out how the model started. Call it from
+an event or process, or between two calls of [`start_simulation`](@ref).
+Return the argument.
+
+The value of a variable doesn't change. Time-weighted data counts from now,
+with the current value, and tallied data starts with no observations. A plot
+of the new history starts at time 0.
+
+For a [`Resource`](@ref), its four variables are reset, and for a queue, such
+as `EventLoom.Queue`, its length `n`. Units in use and processes waiting stay
+as they are. A process that is waiting now records its full wait, including
+the part before the reset, when it gets a unit.
+
+The `stats` and `history` read before the reset keep their data, so the
+statistics of the warm-up period can be saved first.
+"""
+function reset_stats!(var::Variable)
+    _sync!(var)                          # so the new data counts from now
+    value = getfield(var, :value)
+    setfield!(var, :stats, _fresh(getfield(var, :stats), value))
+    setfield!(var, :history, _fresh(getfield(var, :history), value))
+    return var
+end
+
 """
     print_stats(var::Variable; title = "Statistics")
 
