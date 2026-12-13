@@ -1,5 +1,6 @@
 using SimEngine
 using Test
+using Random: MersenneTwister
 
 # Events used by the tests below. These must be defined at top level.
 const LOG = String[]
@@ -552,6 +553,15 @@ end
         @test occursin("Julia version $VERSION", banner)
     end
 
+    @testset "seed makes a seed from several numbers" begin
+        @test seed(1, 2, 3) == UInt32[1, 2, 3]
+        @test seed(7) isa Vector{UInt32}
+        @test_throws InexactError seed(-1)
+        draw(ints...) = rand(MersenneTwister(seed(ints...)))
+        @test draw(1, 2) == draw(1, 2)
+        @test draw(1, 2) != draw(2, 1)
+    end
+
     @testset "@schedule now and immediate evaluate their expression once" begin
         count = Ref(0)
         make() = (count[] += 1; ping(count[]))
@@ -1065,7 +1075,7 @@ end
             "Resource", "request", "release",
             "Variable", "increment!", "decrement!", "print_stats",
             "plot_history",
-            "greet"]))
+            "greet", "seed"]))
         exported = Set(filter(!=(:SimEngine), names(SimEngine)))
         @test exported == expected
 

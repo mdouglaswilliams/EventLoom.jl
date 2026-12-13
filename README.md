@@ -418,6 +418,7 @@ end
 | Resources | `Resource`, `request`, `release` |
 | Statistics | `Variable`, `increment!`, `decrement!`, `print_stats`, `plot_history` |
 | Information | `greet` |
+| Random numbers | `seed` |
 
 Everything else is reachable as `SimEngine.name`, but may change without
 notice. That includes:
@@ -438,10 +439,11 @@ notice. That includes:
 | [Process-Based-Bank-Model.jl](examples/Process-Based-Bank-Model.jl) | The bank above, with Distributions.jl for the random times and plots of the results |
 | [Event-Based-Bank-Model.jl](examples/Event-Based-Bank-Model.jl) | The same bank written with events only: arrivals, services and departures, with the tellers and a FIFO queue managed by hand |
 | [Mixed-Bank-Model.jl](examples/Mixed-Bank-Model.jl) | The same bank with events for the arrivals and processes for the customers, who use a `Resource` for the tellers |
+| [Open-Loop-Bank-Model.jl](examples/Open-Loop-Bank-Model.jl) | The same bank with unlimited tellers, run 10,000 times to find how many tellers are needed for no customer to wait: an open-loop Monte Carlo model, with a nested `@simulation` for each run |
 | [Harbor-Model.jl](examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
 | [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages. These macros aren't exported or finished yet, so the example imports them by name |
 
-The three bank models follow the event-based and process-based approaches, and
+The first three bank models follow the event-based and process-based approaches, and
 a mix of the two, described in the
 [Background](https://mdouglaswilliams.github.io/SimEngine.jl/dev/background/#Approaches-to-discrete-event-simulation)
 page. SimEngine doesn't support the activity-based approach yet.
