@@ -22,6 +22,9 @@ A process's request for units of a resource, while it waits in the queue.
 - `priority::Float64`: its priority; higher ones are served first
 - `granted::Bool`: true once it has been handed its units
 - `recorded::Bool`: true once its wait is in the resource's `wait` variable
+- `timer::Any`: the [`RequestTimer`](@ref) that ends its wait when its patience
+      runs out, or nothing. It is nothing while the request isn't in the queue
+- `gave_up::Bool`: true once its patience has run out
 """
 mutable struct Allocation
     time::Float64
@@ -30,10 +33,12 @@ mutable struct Allocation
     priority::Float64
     granted::Bool
     recorded::Bool
+    timer::Any              # RequestTimer is defined later
+    gave_up::Bool
 end
 
 Allocation(time::Float64, process::Process, units::Int64, priority::Float64) =
-    Allocation(time, process, units, priority, false, false)
+    Allocation(time, process, units, priority, false, false, nothing, false)
 
 """
 Record in `wait`, once, the time since `queued.time`: the wait of a queued
@@ -67,7 +72,10 @@ statistics in [`Variable`](@ref)s:
 - `wait`: one waiting time per request, with a history. A process still
   waiting when [`start_simulation`](@ref) returns has the time it has waited
   so far recorded then, so long waits aren't left out. If the simulation is
-  started again, that is replaced by the full wait.
+  started again, that is replaced by the full wait;
+- `abandoned`: one waiting time per process that gave up, because its `patience`
+  ran out or it was cancelled in the queue, with a history. Its `stats.n` is the
+  number that gave up. They aren't in `wait`.
 
 An unlimited resource keeps statistics and a history for `allocated` only.
 
@@ -83,6 +91,7 @@ mutable struct Resource
     queue_length::Variable{Int64}
     queue::Array{Allocation,1}
     wait::Variable{Float64}
+    abandoned::Variable{Float64}
     registered_in::Any      # the last Simulation whose `resources` it joined
     function Resource(units::Int64, name::String = "resource";
                       history::Bool = true)
@@ -96,6 +105,7 @@ mutable struct Resource
             Variable{Int64}(0, history=history),
             Array{Allocation,1}(undef, 0),
             Variable{Float64}(data=:tally, history=history),
+            Variable{Float64}(data=:tally, history=history),
             nothing)
     end
     function Resource(name::String = "resource"; history::Bool = true)
@@ -105,6 +115,7 @@ mutable struct Resource
             Variable{Int64}(0, history=history),
             Variable{Int64}(0, data=:none),
             Array{Allocation,1}(undef, 0),
+            Variable{Float64}(data=:none),
             Variable{Float64}(data=:none),
             nothing)
     end
@@ -146,12 +157,13 @@ function deallocate(resource::Resource,
 end
 
 """
-    request(resource::Resource, units = 1; priority = 0)
+    request(resource::Resource, units = 1; priority = 0, patience = Inf)
 
 Take `units` units of the resource, all at once, for the current process. If
 they aren't free, the process waits in the resource's queue until they are.
-Each request records its waiting time, which may be zero, in `resource.wait`.
-Call it from a process only.
+Return `true`, or `false` if the process gave up and has no units. Each request
+that gets its units records its waiting time, which may be zero, in
+`resource.wait`. Call it from a process only.
 
 Waiting processes are served by `priority`, highest first, and in the order
 they asked among equal priorities. The process at the front of the queue is
@@ -160,13 +172,20 @@ wait too, even if there are enough units for them, so a process that needs many
 units isn't passed over for ever. A higher priority doesn't take units away
 from a process that has them.
 
+A process gives up once it has waited for `patience`, counted from when it first
+asked. It leaves the queue, and the time it waited is recorded in
+`resource.abandoned`. If the units are freed at that very time, it gets them.
+With `patience = 0`, it takes the units only if it can have them at once.
+
 Throws an `ArgumentError` if `units` is less than 1 or more than the resource
-has.
+has, or if `patience` is negative.
 
 A waiting process can be taken out of the queue with [`interrupt`](@ref);
-when it is resumed, it asks again. [`cancel`](@ref) takes it out for good.
+when it is resumed, it asks again, or gives up if its patience has run out
+meanwhile. [`cancel`](@ref) takes it out for good.
 """
-function request(resource::Resource, units::Integer = 1; priority::Real = 0)
+function request(resource::Resource, units::Integer = 1; priority::Real = 0,
+                 patience::Real = Inf)
     process = current_process()
     isnothing(process) &&
         error("request must be called within a process")
@@ -174,32 +193,47 @@ function request(resource::Resource, units::Integer = 1; priority::Real = 0)
         throw(ArgumentError("can't request $units units of $resource: ask for " *
                             "1 to $(resource.units)"))
     isnan(priority) && throw(ArgumentError("the priority can't be NaN"))
+    patience >= 0 ||
+        throw(ArgumentError("the patience must be 0 or more, got $patience"))
     units = Int64(units)
     priority = Float64(priority)
     if _can_take(resource, units, priority)
         allocate(resource, process, units)
         resource.wait.value = 0.0
-        return nothing
+        return true
     end
     sim = _sim()
     queued = Allocation(current_time(), process, units, priority)
+    deadline = queued.time + Float64(patience)
+    if iszero(patience)
+        _record_abandoned!(resource, queued)
+        return false
+    end
     while true
         process_state!(process, :delayed)
         _enqueue!(resource.queue, queued)
         increment!(resource.queue_length, 1)
         _register!(sim, resource)            # so the run can find it at the end
+        if deadline < Inf
+            queued.timer = RequestTimer(resource, queued)
+            schedule(sim, Notice(deadline, queued.timer))
+        end
         yieldto(sim.control_task)
         # Cancelled after it was handed its units: give them back, as nothing
         # else will
         process.cancelling && queued.granted && release(resource, units)
         _check_cancelled(process)
-        queued.granted && return nothing     # _serve_queue! handed it its units
+        queued.granted && return true        # _serve_queue! handed it its units
+        queued.gave_up && return false
         # Interrupted while waiting, then resumed: take the units if it can, or
-        # wait again behind the others with its priority
-        if _can_take(resource, units, priority)
+        # wait again behind the others with its priority, unless it is too late
+        if sim.time <= deadline && _can_take(resource, units, priority)
             allocate(resource, process, units)
             _record_wait!(resource.wait, queued)
-            return nothing
+            return true
+        elseif sim.time >= deadline
+            _record_abandoned!(resource, queued)
+            return false
         end
     end
 end
@@ -225,6 +259,64 @@ function _enqueue!(queue::Vector{Allocation}, queued::Allocation)
     return nothing
 end
 
+"Take the request at `ndx` out of the resource's queue, and return it."
+function _remove_queued!(resource::Resource, ndx::Integer)
+    queued = resource.queue[ndx]
+    deleteat!(resource.queue, ndx)
+    queued.timer = nothing              # its timer is now stale, and skipped
+    decrement!(resource.queue_length, 1)
+    return queued
+end
+
+"Record the wait of a request that its process gave up."
+function _record_abandoned!(resource::Resource, queued::Allocation)
+    if current_trace()
+        @printf("%9.3f: %s gave up on %s\n", current_time(), queued.process,
+                _units_of(resource, queued.units))
+    end
+    resource.abandoned.value = current_time() - queued.time
+    return nothing
+end
+
+"""
+    RequestTimer(resource, queued)
+
+An element on the future event list at the time when the patience of `queued`, a
+request in the queue of `resource`, runs out. It is stale, and skipped, once the
+request has left the queue, so it doesn't keep a run going.
+"""
+mutable struct RequestTimer <: ActiveElement
+    const resource::Resource
+    const queued::Allocation
+end
+
+_is_live(timer::RequestTimer) = timer.queued.timer === timer
+
+"""
+    _end_patience!(sim::Simulation)
+
+Make the first process whose patience has run out give up its request, and
+continue now. Return `false` if there is none.
+
+The main loop calls it when nothing else is due at the current time, so a process
+whose units are freed at that very time gets them.
+"""
+function _end_patience!(sim::Simulation)
+    while !isempty(sim.expired)
+        timer = popfirst!(sim.expired)
+        _is_live(timer) || continue
+        resource, queued = timer.resource, timer.queued
+        _remove_queued!(resource, findfirst(q -> q === queued, resource.queue))
+        queued.gave_up = true
+        _record_abandoned!(resource, queued)
+        schedule_now(sim, queued.process.notice)
+        # It may have been holding up processes that need fewer units
+        _serve_queue!(resource)
+        return true
+    end
+    return false
+end
+
 """
     _serve_queue!(resource::Resource)
 
@@ -234,12 +326,11 @@ as long as there are enough for the first one.
 function _serve_queue!(resource::Resource)
     while !isempty(resource.queue) &&
           resource.available.value >= first(resource.queue).units
-        queued = popfirst!(resource.queue)
+        queued = _remove_queued!(resource, 1)
         # Record every wait, including zero waits, as request does (unless the
         # end of an earlier run recorded it already)
         _record_wait!(resource.wait, queued)
         queued.granted = true
-        decrement!(resource.queue_length, 1)
         allocate(resource, queued.process, queued.units)
         schedule_now(queued.process.notice)
     end
@@ -262,17 +353,18 @@ function _register!(sim::Simulation, resource::Resource)
 end
 
 """
-    _leave_queue!(sim::Simulation, process::Process)
+    _leave_queue!(sim::Simulation, process::Process; abandon = false)
 
 Take `process` out of the queue of whichever of `sim`'s resources it is waiting
-for, for [`interrupt`](@ref) and [`cancel`](@ref). Return `true` if it was found.
+for, for [`interrupt`](@ref) and [`cancel`](@ref). Record its wait as abandoned
+if `abandon` is true. Return `true` if it was found.
 """
-function _leave_queue!(sim::Simulation, process::Process)
+function _leave_queue!(sim::Simulation, process::Process; abandon::Bool = false)
     for resource in sim.resources
         ndx = findfirst(queued -> queued.process === process, resource.queue)
         if !isnothing(ndx)
-            deleteat!(resource.queue, ndx)
-            decrement!(resource.queue_length, 1)
+            queued = _remove_queued!(resource, ndx)
+            abandon && _record_abandoned!(resource, queued)
             # It may have been holding up processes that need fewer units
             _serve_queue!(resource)
             return true
@@ -286,9 +378,9 @@ end
 
 The waits recorded in `wait`, a variable of a resource or of the statistics of
 activities or processes, at the end of a run for `queued`: the requests or
-activities that were still waiting, or the processes still in the system, with the value, statistics and history
-length the variable had before, so [`_retract_pending_waits!`](@ref) can take
-them out again. `recorded_in` is the statistics object they were recorded in,
+activities that were still waiting, or the processes still in the system, with
+the value, statistics and history length the variable had before, so
+[`_retract_pending_waits!`](@ref) can take them out again. `recorded_in` is the statistics object they were recorded in,
 which [`reset_stats!`](@ref) replaces.
 """
 struct PendingWaits
@@ -381,7 +473,8 @@ end
 
 function reset_stats!(resource::Resource)
     foreach(reset_stats!, (resource.available, resource.allocated,
-                           resource.queue_length, resource.wait))
+                           resource.queue_length, resource.wait,
+                           resource.abandoned))
     # Waits recorded at the end of a run are gone, so they are to be recorded
     foreach(queued -> queued.recorded = false, resource.queue)
     return resource
@@ -418,14 +511,18 @@ end
     @with_resource resource begin
         body
     end
-    @with_resource resource units priority=p begin
+    @with_resource resource units priority=p patience=t begin
         body
     end
 
 Take a unit of `resource`, or `units` of them, with [`request`](@ref), waiting
 if they aren't free, run the body, and give them back with [`release`](@ref),
-even if the body throws. `units` and `priority` can each be left out. Use it in
-a process.
+even if the body throws. `units`, `priority` and `patience` can each be left out.
+Use it in a process.
+
+Return the value of the body. With `patience`, the process gives up if it has to
+wait longer than that: the body is skipped, `@with_resource` returns `nothing`,
+and the process carries on after it.
 
 # Example
 ```julia
@@ -440,16 +537,26 @@ end
         work(8.0)                    # unloaded by 2 cranes, ahead of others
     end
 end
+
+@process busy_customer(tellers) begin
+    served = @with_resource tellers patience=3.0 begin
+        work(5.0)
+        true
+    end
+    isnothing(served) && println("gave up after 3 time units")
+end
 ```
 """
 macro with_resource(resource, args...)
     usage = "@with_resource takes a resource, then optionally a number of " *
-            "units and priority=p, then a body"
+            "units, priority=p and patience=t, then a body"
     isempty(args) && throw(ArgumentError(usage))
-    units, priority = 1, 0
+    units, priority, patience = 1, 0, Inf
     for (i, arg) in enumerate(args[1:end-1])
         if Meta.isexpr(arg, :(=)) && arg.args[1] === :priority
             priority = arg.args[2]
+        elseif Meta.isexpr(arg, :(=)) && arg.args[1] === :patience
+            patience = arg.args[2]
         elseif i == 1 && !Meta.isexpr(arg, :(=))
             units = arg
         else
@@ -458,12 +565,14 @@ macro with_resource(resource, args...)
     end
     quote
         let resource = $(esc(resource)), units = $(esc(units))
-            request(resource, units; priority = $(esc(priority)))
-            try
-                $(esc(args[end]))
-            finally
-                release(resource, units)
-            end
+            if request(resource, units; priority = $(esc(priority)),
+                       patience = $(esc(patience)))
+                try
+                    $(esc(args[end]))
+                finally
+                    release(resource, units)
+                end
+            end                              # nothing, if the process gave up
         end
     end
 end

@@ -301,8 +301,8 @@ You can also stop and restart a process from outside it:
   accept a message stops waiting.
 - `resume(p, notice)` puts it back, to finish `notice.time` from now. You can
   change `notice.time` first, for example when the process speeds up.
-- `cancel(p)` ends `p`, for example a customer who gives up waiting. It gives
-  back the units it took with `@with_resource`.
+- `cancel(p)` ends `p`, for example a customer who has to leave. It gives back
+  the units it took with `@with_resource`.
 - Inside a process, `suspend()` waits until something else schedules the
   process again, for example with `@schedule now p`.
 
@@ -357,6 +357,11 @@ number of units or a priority. The highest priority is served first:
 A process that needs several units isn't overtaken by later ones that need
 fewer, and a higher priority doesn't take units from a process that has them.
 
+To limit how long a process waits, add a patience, as in
+`@with_resource r patience=5.0 begin ... end`. If it runs out, the process leaves
+the queue, skips the body and carries on. `request(r; patience = 5.0)` returns
+`false` then, and `true` if it got the unit.
+
 Here is a bank with two tellers and 100 customers:
 
 ```julia
@@ -397,12 +402,14 @@ variance = 12.19137692554862
 Mean queue length: 0.7471876611819556
 ```
 
-Each resource keeps statistics in four variables:
+Each resource keeps statistics in five variables:
 
 - `available`, `allocated` and `queue_length` are weighted by time;
 - `wait` records one waiting time for each request. A process still queued
   when the run ends has the time it has waited so far recorded then. If you
-  continue the run, its full wait replaces that.
+  continue the run, its full wait replaces that;
+- `abandoned` records one waiting time for each process that gave up. They aren't
+  in `wait`.
 
 All but `available` also keep a history for [plotting](#plotting), which grows
 for as long as the simulation runs. For long runs, create the resource with

@@ -35,11 +35,17 @@ Base.isless(a::HeapEntry, b::HeapEntry) =
 
 Return `true` unless the entry is stale: a process notice that has since been
 taken off the future event list by [`interrupt`](@ref), or put back on it with
-a new insertion number. Stale entries stay in the heap, and are skipped when
-they reach the top, so taking a process off the list costs nothing.
+a new insertion number, or the timer of a request that is no longer waiting.
+Stale entries stay in the heap, and are skipped when they reach the top, so
+taking a process off the list costs nothing.
 """
-_live(entry::HeapEntry) =
-    !(entry.notice.element isa Process) || entry.notice.seq == entry.seq
+function _live(entry::HeapEntry)
+    element = entry.notice.element
+    element isa Event && return true        # the most common, so checked first
+    element isa Process && return entry.notice.seq == entry.seq
+    element isa RequestTimer && return _is_live(element)
+    return true
+end
 
 """
     EventHeap

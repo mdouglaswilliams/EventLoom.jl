@@ -412,10 +412,12 @@ than `until`, or it is stopped. Unless it is stopped, the clock ends at
 """
 function _run!(sim::Simulation, until::Float64)
     while sim.running
-        # Once nothing else is due now, start a waiting activity if one can
-        if !isempty(sim.waiting_activities) && isempty(sim.now_event_list) &&
+        # Once nothing else is due now, start a waiting activity if one can, or
+        # else let a process give up a request if its patience has run out
+        if !(isempty(sim.waiting_activities) && isempty(sim.expired)) &&
+           isempty(sim.now_event_list) &&
            _next_time(sim.future_event_list) > sim.time
-            _start_waiting!(sim) && continue
+            (_start_waiting!(sim) || _end_patience!(sim)) && continue
         end
         until < Inf && isempty(sim.now_event_list) &&
             _next_time(sim.future_event_list) > until && break
@@ -456,6 +458,8 @@ function _run!(sim::Simulation, until::Float64)
                 sim.error = nothing
                 throw(err)
             end
+        elseif element isa RequestTimer
+            push!(sim.expired, element)
         else
             error("Event is not an Event, Activity or Process")
         end
@@ -582,14 +586,17 @@ simulation carries on.
 
 - A process that hasn't started never runs.
 - A process can cancel itself, which ends it at once.
-- A process waiting in a resource's queue leaves no wait in the resource's
-  statistics. Its time in the system is recorded in its [`ProcessStats`](@ref),
+- The wait of a process in a resource's queue is recorded in the resource's
+  `abandoned` variable, not in `wait`. Its time in the system is recorded in its [`ProcessStats`](@ref),
   if it has one.
 - Units taken with [`request`](@ref) are given back only if the process does it,
   in a `finally` block.
 - A `catch` in the process that catches every exception also catches this one,
   and the process carries on.
 - If it has been sent a message it hasn't answered, the sender goes on waiting.
+
+To give up a [`request`](@ref) after some time, use its `patience` instead. The
+process then carries on, and no event is left scheduled if it is served.
 
 Throws an `ArgumentError` if the process is running, or scheduled, in another
 simulation.
@@ -600,10 +607,11 @@ simulation.
     p.state === :delayed && cancel(p)    # only if it is still waiting
 end
 
-@event arrive(tellers) begin
+@simulation begin
     p = customer(tellers)
-    @schedule now p
-    @schedule in 5.0 give_up(p)
+    @schedule at 0.0 p
+    @schedule at 5.0 give_up(p)
+    start_simulation()
 end
 ```
 """
@@ -637,7 +645,7 @@ function _stop_waiting!(sim::Simulation, process::Process)
         callee, message = process.sending
         filter!(queued -> queued !== message, callee.queue)
     elseif process.state === :delayed
-        _leave_queue!(sim, process)
+        _leave_queue!(sim, process; abandon = true)
     end
     process.sending = nothing
     _listed!(process, nothing)
