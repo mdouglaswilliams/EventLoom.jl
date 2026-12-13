@@ -638,8 +638,8 @@ notice. That includes:
 - `EventLoom.succeed` and `EventLoom.fail`.
 - `EventLoom.current_process` and the process store, which lets a process keep
   its own data. The harbor example uses both.
-- message passing between processes, `EventLoom.@send` and
-  `EventLoom.@accept`. The
+- message passing between processes, `EventLoom.@send`,
+  `EventLoom.@accept` and `EventLoom.@select`. The
   [manual](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/processes/#Messages-between-processes)
   explains them, and
   [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) is an example.
@@ -658,6 +658,8 @@ notice. That includes:
 | [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages. These macros aren't exported, so the example imports them by name |
 | [Simple-Send-Accept-With-Arguments.jl](examples/Simple-Send-Accept-With-Arguments.jl) | The same lock, with an argument in the message: each process sends its name, and the lock process prints who gets the lock |
 | [Simple-Send-Accept-With-Return-Value.jl](examples/Simple-Send-Accept-With-Return-Value.jl) | The same lock, with a message that returns a value: each process sends its number, and gets back a string saying that it has the lock |
+| [Select-Accept-With-State.jl](examples/Select-Accept-With-State.jl) | The same lock, written with `@select`: the lock server keeps track of whether the lock is held, and accepts `lock()` or `unlock()` accordingly |
+| [Select-Accept-Bounded-Buffer.jl](examples/Select-Accept-Bounded-Buffer.jl) | A producer and a consumer sharing a buffer with limited space. `@select` accepts `put` while there is room and `take` while there is something to take |
 
 The first four bank models follow the process-based, event-based and
 activity-based approaches, and a mix of processes and events, described in the

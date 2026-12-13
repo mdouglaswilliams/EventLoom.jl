@@ -15,6 +15,8 @@ folder has complete models:
 | [Simple-Send-Accept.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages. These macros aren't exported, so the example imports them by name (see [Messages between processes](manual/processes.md#Messages-between-processes)) |
 | [Simple-Send-Accept-With-Arguments.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Simple-Send-Accept-With-Arguments.jl) | The same lock, with an argument in the message: each process sends its name, and the lock process prints who gets the lock |
 | [Simple-Send-Accept-With-Return-Value.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Simple-Send-Accept-With-Return-Value.jl) | The same lock, with a message that returns a value: each process sends its number, and gets back a string saying that it has the lock |
+| [Select-Accept-With-State.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Select-Accept-With-State.jl) | The same lock, written with `@select`: the lock server keeps track of whether the lock is held, and accepts `lock()` or `unlock()` accordingly |
+| [Select-Accept-Bounded-Buffer.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Select-Accept-Bounded-Buffer.jl) | A producer and a consumer sharing a buffer with limited space. `@select` accepts `put` while there is room and `take` while there is something to take |
 
 The first four bank models follow the process-based, event-based and
 activity-based approaches, and a mix of processes and events, described in
