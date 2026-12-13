@@ -49,6 +49,7 @@ Each keeps its length in a [`Variable`](@ref), `q.n`, for statistics.
 ```@docs
 Queue
 LifoQueue
+PriorityQueue
 enqueue!
 dequeue!
 add!

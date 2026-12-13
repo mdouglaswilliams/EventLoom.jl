@@ -517,8 +517,9 @@ end
 Everything else is reachable as `EventLoom.name`, but may change without
 notice. That includes:
 
-- the FIFO and LIFO queues, `EventLoom.Queue` and `EventLoom.LifoQueue`. They
-  aren't exported because their names clash with DataStructures.jl.
+- the FIFO, LIFO and priority queues, `EventLoom.Queue`, `EventLoom.LifoQueue`
+  and `EventLoom.PriorityQueue`. They aren't exported because their
+  names clash with DataStructures.jl.
 - `EventLoom.succeed` and `EventLoom.fail`.
 - `EventLoom.current_process` and the process store, which lets a process keep
   its own data. The harbor example uses both.
