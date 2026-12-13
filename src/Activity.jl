@@ -39,9 +39,10 @@ Base.show(io::IO, activity::Activity) =
         <body>
     end
 
-Define a simulation activity with the specified signature and implemented by the
-given body. The exact format is TBD.
+Reserved for defining activities, which aren't supported yet. Using it throws an
+`ArgumentError`.
 """
-macro activity(sig, body)
+macro activity(args...)
+    throw(ArgumentError("@activity isn't supported yet: use @event or " *
+                        "@process instead"))
 end
-
