@@ -87,6 +87,65 @@ print_stats(line.n; title = "Queue length")
 time could take the teller. The
 [activity-based bank example](../examples.md) is a fuller version of this model.
 
+## Waiting for a condition
+
+The bank above checks for a free teller in two places. Instead, give the
+activity a condition with `@when`. It then waits, from the time it is scheduled
+for, until the condition is true:
+
+```@example activities
+Random.seed!(42)
+free[] = 2
+waiting = Variable(0)                          # customers waiting
+
+@activity serve_when_free(customer) begin
+    @when free[] > 0
+    @start begin
+        free[] -= 1
+        decrement!(waiting, 1)
+    end
+    @duration 2.0 + 8.0 * rand()
+    @stop free[] += 1
+end
+
+@activity arrivals_to_wait(i, n) begin
+    @start begin
+        increment!(waiting, 1)
+        @schedule now serve_when_free(i)
+    end
+    @duration -4.0 * log(rand())
+    @stop i < n && @schedule now arrivals_to_wait(i + 1, n)
+end
+
+@simulation begin
+    @schedule at 0.0 arrivals_to_wait(1, 100)
+    start_simulation()
+end
+
+print_stats(waiting; title = "Queue length")
+```
+
+The results are the same, but the model needs no queue of its own. EventLoom
+doesn't keep statistics of the wait, so this model counts the customers waiting
+in a [`Variable`](@ref).
+
+The conditions are checked when everything due at the current time has run, the
+activity that has waited longest first. One activity starts at a time, and the
+conditions are then checked again, so two services can't take the same teller.
+
+Some things to keep in mind:
+
+- A condition can be checked many times, so it should only look at the model,
+  not change it. It can use the activity's arguments, but not variables set in
+  `@start`.
+- Conditions are checked only at times when something else happens. To start an
+  activity at a given time, use `@schedule at`.
+- An activity whose condition is true can start before one that has waited
+  longer, if that one's condition is false.
+- If only waiting activities are left, the run ends.
+  [`EventLoom.waiting_activities`](@ref)`()` returns them.
+- With many activities waiting, checking them all takes time.
+
 ## Activities, events and processes
 
 An activity is made of two events, its start and its stop, and
@@ -101,6 +160,5 @@ end
 ```
 
 So, like an event, it can't wait for a [resource](resources.md) with
-[`request`](@ref), and it can't be interrupted. It also starts only when it is
-scheduled, not by itself when a condition is met. For something that waits, or
-that has several steps, use a [process](processes.md).
+[`request`](@ref), and it can't be interrupted. For that, or for something that
+has several steps, use a [process](processes.md).

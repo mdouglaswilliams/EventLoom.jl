@@ -41,6 +41,8 @@ simulation.
       [`interrupt`](@ref) can find a queued process
 - `pending_waits::Vector{Any}`: the waits recorded at the end of the last run
       for processes still queued, so that continuing the run can replace them
+- `waiting_activities::Vector{Activity}`: the activities waiting for their
+      `@when` condition, the one that has waited longest first
 - `started::UInt64`: a number that shows which of two simulations began to
       run first, or 0 if it hasn't run
 - `left::Union{IdDict{Any, Float64}, Nothing}`: the time here when each
@@ -63,6 +65,7 @@ mutable struct Simulation
     error::Any
     resources::Base.IdSet{Any}       # Resource is defined later
     pending_waits::Vector{Any}       # of PendingWaits, also defined later
+    waiting_activities::Vector{Activity}
     started::UInt64
     left::Union{IdDict{Any, Float64}, Nothing}
     Simulation() = new(false,                        # running
@@ -78,6 +81,7 @@ mutable struct Simulation
                        nothing,                      # error
                        Base.IdSet{Any}(),            # resources
                        Any[],                        # pending_waits
+                       Activity[],                   # waiting_activities
                        0,                            # started
                        nothing)                      # left
 end

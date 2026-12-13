@@ -133,6 +133,23 @@ end
     @duration 1
 end
 
+@activity guarded(name, ok, d = 1.0) begin      # ok is a Ref or a function
+    @when ok isa Ref ? ok[] : ok()
+    @start note("$name starts")
+    @duration d
+    @stop note("$name stops")
+end
+@activity teller_job(name, idle, d) begin
+    @when !isempty(idle)
+    @start begin
+        teller = popfirst!(idle)
+        note("$teller starts $name")
+    end
+    @duration d
+    @stop push!(idle, teller)
+end
+@event set(ref, value) begin ref[] = value end
+
 # Processes for the Variable tests below
 using EventLoom: Variable
 @process stepper(v) begin              # v is 0 for t in [0, 5), 10 for [5, 10)
@@ -502,6 +519,98 @@ end
         @test status === true
     end
 
+    @testset "@when makes an activity wait for its condition" begin
+        empty!(RUN)
+        ok = Ref(false)
+        @simulation begin
+            @schedule at 1.0 guarded("a", ok)
+            @schedule at 2.0 ping(2)                # checked, still false
+            @schedule at 5.0 set(ok, true)
+            @schedule at 5.0 ping(5)                # runs before a starts
+            @schedule at 9.0 guarded("b", ok)       # true at once
+            start_simulation(until = 4.0)
+            @test [a.name for a in EventLoom.waiting_activities()] ==
+                  ["guarded(a, $ok, 1.0)"]
+            start_simulation()
+            @test isempty(EventLoom.waiting_activities())
+        end
+        @test RUN == ["2.0: ping 2", "5.0: ping 5", "5.0: a starts",
+                      "6.0: a stops", "9.0: b starts", "10.0: b stops"]
+    end
+
+    @testset "waiting activities start one at a time, in order" begin
+        # Two tellers, and four jobs scheduled at once. d is scheduled at the
+        # time a teller is freed, but c has waited longer
+        empty!(RUN)
+        idle = ["Tom", "Sue"]
+        @simulation begin
+            @schedule at 0.0 teller_job("a", idle, 3.0)
+            @schedule at 0.0 teller_job("b", idle, 5.0)
+            @schedule at 3.0 teller_job("d", idle, 1.0)
+            @schedule at 0.0 teller_job("c", idle, 4.0)
+            start_simulation()
+        end
+        @test RUN == ["0.0: Tom starts a", "0.0: Sue starts b",
+                      "3.0: Tom starts c", "5.0: Sue starts d"]
+        @test length(idle) == 2
+        # One whose condition is true goes ahead of one that has waited longer
+        empty!(RUN)
+        @simulation begin
+            @schedule at 0.0 guarded("never", Ref(false))
+            @schedule at 1.0 guarded("ready", Ref(true))
+            start_simulation()
+        end
+        @test RUN == ["1.0: ready starts", "2.0: ready stops"]
+    end
+
+    @testset "a run ends when only waiting activities are left" begin
+        empty!(RUN)
+        ok = Ref(false)
+        sim = Simulation()
+        @simulation sim begin
+            @schedule at 1.0 guarded("a", ok)
+            start_simulation()
+            @test current_time() == 1.0
+            start_simulation(until = 4.0)
+            @test current_time() == 4.0
+        end
+        @test length(EventLoom.waiting_activities(sim)) == 1
+        ok[] = true                         # changed between runs
+        @simulation sim start_simulation()
+        @test RUN == ["4.0: a starts", "5.0: a stops"]
+        @test_throws ErrorException EventLoom.waiting_activities()
+    end
+
+    @testset "a condition can look at a resource" begin
+        empty!(RUN)
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 shopper(r, "s", 3.0)
+            @schedule at 1.0 guarded("a", () -> r.available.value > 0)
+            start_simulation()
+        end
+        @test RUN == ["0.0: s starts", "3.0: s ends", "3.0: a starts",
+                      "4.0: a stops"]
+    end
+
+    @testset "tracing shows an activity waiting" begin
+        out = mktemp() do path, io
+            redirect_stdout(io) do
+                @simulation begin
+                    current_trace!(true)
+                    idle = [1]
+                    @schedule at 0.0 teller_job("a", idle, 1.5)
+                    start_simulation()
+                end
+            end
+            close(io)
+            read(path, String)
+        end
+        @test out == "    0.000: Activity teller_job(a, [1], 1.5) waiting\n" *
+                     "    0.000: Activity teller_job(a, [1], 1.5) start\n" *
+                     "    1.500: Activity teller_job(a, $(Int[]), 1.5) stop\n"
+    end
+
     @testset "activities explain their errors" begin
         failure(activity) = try
             @simulation begin
@@ -517,7 +626,9 @@ end
         end
         e = failure(returning())
         @test e isa ErrorException && occursin("return can't be used", e.msg)
-        # An activity isn't a process, so it can't wait
+        e = failure(guarded("a", Ref{Any}(1)))
+        @test e isa ArgumentError && occursin("@when condition", e.msg)
+        # An activity isn't a process, so it can't request a resource
         @test failure(waiting()) isa ErrorException
     end
 
@@ -556,6 +667,14 @@ end
         end
         @test_throws ArgumentError @macroexpand @activity f(x) begin
             @duration
+        end
+        @test_throws ArgumentError @macroexpand @activity f(x) begin
+            @start x
+            @when x
+            @duration x
+        end
+        @test_throws ArgumentError @macroexpand @activity f(x) begin
+            @when x
         end
         @test_throws ArgumentError @macroexpand @activity f(x) begin
             @finish x

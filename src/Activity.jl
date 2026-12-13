@@ -13,6 +13,8 @@
 # Activities
 # An activity is two events: the activity itself, which runs its start section
 # and works out its duration, and an ActivityStop, which runs its stop section.
+# One with a condition (@when) first joins the simulation's waiting list, and an
+# ActivityStart starts it once its condition is true; see _start_waiting!.
 
 """
     Activity
@@ -23,6 +25,8 @@ function.
 
 # Fields
 - `name::String`: the name of the activity (used in tracing)
+- `condition::Union{Function, Nothing}`: returns whether the activity can start,
+      or nothing if it doesn't wait for a condition
 - `start::Function`: runs the start section, works out the duration, and
       returns them as an `ActivityPlan`
 
@@ -30,6 +34,7 @@ As for an [`Event`](@ref), the name is built only when it is read.
 """
 struct Activity <: ActiveElement
     name::Union{String, CallName}
+    condition::Union{Function, Nothing}
     start::Function
 end
 
@@ -54,6 +59,17 @@ struct ActivityPlan
 end
 
 """
+    ActivityStart(activity)
+
+The start event of an [`Activity`](@ref) that waited for its condition.
+"""
+struct ActivityStart <: ActiveElement
+    activity::Activity
+end
+
+Base.show(io::IO, start::ActivityStart) = print(io, start.activity, " start")
+
+"""
     ActivityStop(activity, proc)
 
 The stop event of an [`Activity`](@ref) that has started. `proc` runs the stop
@@ -66,19 +82,31 @@ end
 
 Base.show(io::IO, stop::ActivityStop) = print(io, stop.activity, " stop")
 
-# How an event is shown in the trace: an activity's two are told apart
+# How an event is shown in the trace: an activity's events are told apart
 _trace_name(element::ActiveElement) = string(element)
-_trace_name(activity::Activity) = string(activity, " start")
+_trace_name(activity::Activity) =
+    string(activity, isnothing(activity.condition) ? " start" : " waiting")
 
 """
     _occur!(element)
 
-Run an event, or the start or the stop of an activity. The start schedules the
-stop.
+Run an event, or the start or the stop of an activity. An activity with a
+condition joins the waiting list instead of starting.
 """
 _occur!(event::Event) = event.proc()
 _occur!(stop::ActivityStop) = stop.proc()
+_occur!(start::ActivityStart) = _start!(start.activity)
 function _occur!(activity::Activity)
+    if isnothing(activity.condition)
+        _start!(activity)
+    else
+        push!(_sim().waiting_activities, activity)
+    end
+    return nothing
+end
+
+"Start an activity: run its start section, and schedule its stop."
+function _start!(activity::Activity)
     plan = activity.start()
     plan isa ActivityPlan ||
         error("$activity can't start: return can't be used in its @start or " *
@@ -93,43 +121,80 @@ function _occur!(activity::Activity)
 end
 
 """
+    _start_waiting!(sim::Simulation)
+
+Schedule the start, immediately, of the activity that has waited longest of
+those whose condition is now true. Return `false` if there is none.
+
+The main loop calls it when nothing else is due at the current time, and again
+after the activity has started, because that can change the other conditions.
+"""
+function _start_waiting!(sim)
+    ndx = findfirst(_can_start, sim.waiting_activities)
+    isnothing(ndx) && return false
+    activity = sim.waiting_activities[ndx]
+    deleteat!(sim.waiting_activities, ndx)
+    schedule_immediate(sim, Notice(sim.time, ActivityStart(activity)))
+    return true
+end
+
+"Return whether the condition of a waiting activity is true."
+function _can_start(activity::Activity)
+    value = activity.condition()
+    value isa Bool ||
+        throw(ArgumentError("the @when condition of $activity must be true " *
+                            "or false, got $value"))
+    return value
+end
+
+"""
+    EventLoom.waiting_activities(sim = current_simulation())
+
+Return the activities that are waiting for their `@when` condition (see
+[`@activity`](@ref)), the one that has waited longest first. After a run, it
+shows the activities that never started.
+"""
+waiting_activities(sim = _sim()) = copy(sim.waiting_activities)
+
+"""
     _activity_sections(body)
 
-Split the body of an [`@activity`](@ref) into its start, duration and stop
-expressions. The start and stop are `nothing` if they are left out. Throw an
-`ArgumentError` for anything else in the body, or a section that is missing,
-repeated or out of order.
+Split the body of an [`@activity`](@ref) into its condition, start, duration and
+stop expressions, each wrapped in `Some`, or `nothing` if it is left out. Throw
+an `ArgumentError` for anything else in the body, if there is no duration, or if
+a section is repeated or out of order.
 """
 function _activity_sections(body::Expr)
-    names = (Symbol("@start"), Symbol("@duration"), Symbol("@stop"))
-    sections = Any[nothing, nothing, nothing]
+    names = Symbol.(("@when", "@start", "@duration", "@stop"))
+    sections = Union{Some, Nothing}[nothing, nothing, nothing, nothing]
     latest = 0
-    has_duration = false
     for ex in body.args
         ex isa LineNumberNode && continue
         ndx = Meta.isexpr(ex, :macrocall) ? findfirst(==(ex.args[1]), names) :
                                             nothing
         isnothing(ndx) &&
-            throw(ArgumentError("@activity: the body can only have @start, " *
-                                "@duration and @stop sections, given $ex"))
+            throw(ArgumentError("@activity: the body can only have @when, " *
+                                "@start, @duration and @stop sections, " *
+                                "given $ex"))
         ndx > latest ||
-            throw(ArgumentError("@activity: the sections must be @start, " *
-                                "@duration and @stop, once each, in that order"))
+            throw(ArgumentError("@activity: the sections must be @when, " *
+                                "@start, @duration and @stop, once each at " *
+                                "most, in that order"))
         # The arguments are the macro's name, a line number and the section
         length(ex.args) == 3 ||
             throw(ArgumentError("@activity: $(names[ndx]) takes one " *
                                 "expression or begin ... end block"))
-        sections[ndx] = ex.args[3]
+        sections[ndx] = Some(ex.args[3])
         latest = ndx
-        has_duration |= ndx == 2
     end
-    has_duration ||
+    isnothing(sections[3]) &&
         throw(ArgumentError("@activity: the body needs a @duration section"))
     return sections
 end
 
 """
     @activity <sig> begin
+        @when <condition>
         @start begin
             <body>
         end
@@ -145,11 +210,25 @@ start section runs, then `expr` gives its duration, and its stop section runs
 that much later. Schedule it with [`@schedule`](@ref), as an event.
 
 Variables set in the start section can be used in the other two, and each
-activity has its own. `@start` and `@stop` can be left out. The duration is
-worked out after the start section, and must be 0 or more.
+activity has its own. Only `@duration` is required. The duration is worked out
+after the start section, and must be 0 or more.
 
-An activity is made of two events, so it is started and stopped by the
-simulation like any event: it can't wait for a [`Resource`](@ref) with
+With `@when`, the activity waits, from the time it is scheduled for, until
+`condition` is true. The conditions of waiting activities are checked once
+everything due at the current time has run, the one that has waited longest
+first. One activity starts at a time, and the conditions are then checked again,
+so each sees what the last one changed. The condition:
+
+- must be `true` or `false`, and shouldn't change anything, because it can be
+  checked many times;
+- can use the arguments, but not variables set in the start section;
+- is checked only at times when something else happens, so a condition on
+  [`current_time`](@ref) doesn't wake the activity by itself.
+
+A run ends when only waiting activities are left, as nothing can change their
+conditions. [`EventLoom.waiting_activities`](@ref) lists them.
+
+An activity is made of events, so it can't wait for a [`Resource`](@ref) with
 [`request`](@ref), or be interrupted. Use a [`@process`](@ref) for that. Don't
 use `return` in the start section or the duration.
 
@@ -159,6 +238,7 @@ supported, as in [`@event`](@ref).
 # Example
 ```julia
 @activity service(customer, idle) begin
+    @when !isempty(idle)                  # wait for a teller
     @start begin
         teller = pop!(idle)
         println(teller, " starts serving ", customer)
@@ -179,12 +259,17 @@ end
 macro activity(sig, body)
     f, xs = _check_signature(sig, body, "@activity")
     argvals, kwvals = _call_values(xs, "@activity")
-    start, duration, stop = _activity_sections(body)
+    sections = _activity_sections(body)
+    # A section that is left out is an expression that does nothing
+    when, start, duration, stop =
+        map(section -> something(section, Some(nothing)), sections)
+    condition = isnothing(sections[1]) ? nothing : :(() -> $(esc(when)))
     fname = string(f)   # Computed once, at macro expansion time
     # The stop section is a closure inside the start's, so it sees its variables
     quote
         $(esc(sig)) =
             Activity(CallName($fname, ($(argvals...),), ($(kwvals...),)),
+                     $condition,
                      () -> begin
                          $(esc(start))
                          ActivityPlan($(esc(duration)), () -> $(esc(stop)))
