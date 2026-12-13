@@ -560,7 +560,9 @@ pkg> test
 ```
 
 The tests include plotting, so the first run installs Plots. CI runs them on
-Julia 1.10 and the latest release for every pull request.
+Julia 1.10 and the latest release, on Linux and Windows, for every pull
+request. It also runs every model in [examples/](examples/), to check that none
+of them fails.
 
 The documentation, a manual and an API reference built with
 [Documenter.jl](https://documenter.juliadocs.org), is in [docs/](docs/). Build
