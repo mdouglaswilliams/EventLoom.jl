@@ -159,11 +159,11 @@ one that has suspended itself or finished, throws an `ArgumentError`.
 
 ## Cancelling
 
-[`cancel`](@ref)`(p)` ends a process. Here each customer gives up after waiting
-3 time units for the teller:
+[`cancel`](@ref)`(p)` ends a process. Here the bank closes at 3, and the customers
+who are still waiting for the teller leave:
 
 ```@example processes
-@process impatient(name, teller) begin
+@process late_customer(name, teller) begin
     @with_resource teller begin
         println(current_time(), ": ", name, " is served")
         work(4.0)
@@ -171,28 +171,27 @@ one that has suspended itself or finished, throws an `ArgumentError`.
     println(current_time(), ": ", name, " leaves")
 end
 
-@event give_up(p, name) begin
-    if p.state === :delayed && cancel(p)       # only if still waiting
-        println(current_time(), ": ", name, " gives up")
+@event close(customers) begin
+    println(current_time(), ": the bank closes")
+    for p in customers
+        p.state === :delayed && cancel(p)      # only if still waiting
     end
-end
-
-@event walk_in(name, teller) begin
-    p = impatient(name, teller)
-    @schedule now p
-    @schedule in 3.0 give_up(p, name)
 end
 
 @simulation begin
     teller = Resource(1, "teller")
-    @schedule at 0.0 walk_in("Ann", teller)
-    @schedule at 0.5 walk_in("Bob", teller)
-    @schedule at 2.0 walk_in("Cat", teller)
+    customers = [late_customer(name, teller) for name in ("Ann", "Bob", "Cat")]
+    for (i, p) in enumerate(customers)
+        @schedule at i - 1.0 p
+    end
+    @schedule at 3.0 close(customers)
     start_simulation()
 end
 ```
 
-Without the check of its state, Ann would be cancelled while being served.
+Without the check of her state, Ann would be cancelled while being served. For
+customers who give up after some time, a `patience` is simpler (see
+[Giving up](resources.md#Giving-up)).
 
 A process can be cancelled whatever it is waiting for, and before it starts. It
 ends at the current time, as if an error was thrown where it is waiting, but the
@@ -202,8 +201,8 @@ can also cancel itself.
 
 Some things to keep in mind:
 
-- A customer who gives up leaves no wait in the resource's `wait` statistics,
-  which then cover only those who were served.
+- The wait of a process cancelled in a resource's queue is in the resource's
+  `abandoned` statistics, not in `wait`.
 - If you take units with `request`, give them back in a `finally` block.
 - A `catch` that catches every exception also catches the cancellation, and the
   process carries on.

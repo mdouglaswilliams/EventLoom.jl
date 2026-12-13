@@ -99,9 +99,55 @@ its units until it releases them. To use both, write
 `@with_resource doctors 2 priority=1 begin ... end`, or
 `request(doctors, 2; priority = 1)`.
 
+## Giving up
+
+Give a `patience` to limit how long a process waits. If it runs out, the process
+leaves the queue, the body of `@with_resource` is skipped, and the process
+carries on after it:
+
+```@example resources
+@process impatient(name, teller) begin
+    served = @with_resource teller patience=3.0 begin
+        println(current_time(), ": ", name, " is served")
+        work(4.0)
+        true
+    end
+    if isnothing(served)
+        println(current_time(), ": ", name, " gives up")
+    end
+end
+
+teller = Resource(1, "teller")
+
+@simulation begin
+    @schedule at 0.0 impatient("Ann", teller)
+    @schedule at 0.5 impatient("Bob", teller)
+    @schedule at 2.0 impatient("Cat", teller)
+    start_simulation()
+end
+```
+
+The resource keeps the waits of those who gave up in `abandoned`, so this is how
+many did:
+
+```@example resources
+teller.abandoned.stats.n
+```
+
+`@with_resource` returns the value of its body, or `nothing` if the process gave
+up. `request(teller; patience = 3.0)` returns `true` if it got the unit and
+`false` if the process gave up, and then there is nothing to release.
+
+The time counts from when the process first asked. If the unit is freed just as
+it runs out, the process gets it. With `patience=0`, a process takes a unit only
+if one is free at once, like a customer who won't join a queue.
+
+To make a process leave a queue for another reason, [cancel](processes.md#Cancelling)
+it.
+
 ## Statistics
 
-Each resource keeps statistics in four [variables](statistics.md):
+Each resource keeps statistics in five [variables](statistics.md):
 
 | Variable | Records |
 |---|---|
@@ -109,12 +155,17 @@ Each resource keeps statistics in four [variables](statistics.md):
 | `allocated` | the units in use, weighted by time, with a history |
 | `queue_length` | the processes waiting, weighted by time, with a history |
 | `wait` | one waiting time per request, with a history |
+| `abandoned` | one waiting time per process that gave up, with a history |
 
 A wait is recorded when the process gets its units. A process still in the
 queue when [`start_simulation`](@ref) returns, for example when the run is
 stopped at a time limit, has the time it has waited so far recorded then, so
 the longest waits aren't left out. If you call `start_simulation` again to
 continue the run, its full wait replaces that.
+
+The waits of processes that gave up, or were cancelled in the queue, are in
+`abandoned` and not in `wait`. So `wait` covers only those who were served, and
+looks shorter than people experienced if many give up.
 
 The histories keep every change of value, for [`plot_history`](@ref), so they
 grow for as long as the simulation runs. For long runs that don't need plots,

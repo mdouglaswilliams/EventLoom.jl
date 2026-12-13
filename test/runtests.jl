@@ -286,6 +286,17 @@ end
     work(1.0)
     error("boom")
 end
+@process patient(r, name, t, d; n = 1, p = 0) begin
+    got = @with_resource r n priority=p patience=t begin
+        note("$name starts")
+        work(d)
+        name
+    end
+    note(isnothing(got) ? "$name gives up" : "$got ends")
+end
+@process asks(r, t, out) begin
+    out[] = EventLoom.request(r; patience = t)
+end
 @process leaver(name, stats, wait_for) begin    # notes how it ends
     @stats stats
     try
@@ -1640,6 +1651,7 @@ end
             @test s.time_in_system.history.data == [2.0]
             @test s.in_system.value == 0
             @test busy[].wait.stats.n == 1              # only the holder's
+            @test busy[].abandoned.history.data == (what == "queue" ? [2.0] : [])
         end
     end
 
@@ -1759,10 +1771,170 @@ end
             start_simulation()
             @test p.state === :terminated
             @test r.wait.history.data == [0.0]      # it was never served
+            @test r.abandoned.history.data == [4.0]
             q = sleeper()
             @schedule in 1.0 q
             e = @simulation try cancel(q) catch err; err end
             @test e isa ArgumentError && occursin("another simulation", e.msg)
+        end
+    end
+
+    @testset "a process gives up when its patience runs out" begin
+        # a is served 0-4. b gives up at 3.5; c, who waits from 2, is served at
+        # 4; d gives up too
+        empty!(RUN)
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 patient(r, "a", 3.0, 4.0)
+            @schedule at 0.5 patient(r, "b", 3.0, 4.0)
+            @schedule at 2.0 patient(r, "c", 3.0, 4.0)
+            @schedule at 3.0 patient(r, "d", 1.5, 4.0)
+            start_simulation()
+            @test current_time() == 8.0
+        end
+        @test RUN == ["0.0: a starts", "3.5: b gives up", "4.0: a ends",
+                      "4.0: c starts", "4.5: d gives up", "8.0: c ends"]
+        @test r.wait.history.data == [0.0, 2.0]
+        @test r.abandoned.history.data == [3.0, 1.5]
+        @test (r.available.value, r.queue_length.value) == (1, 0)
+        # A limit that isn't reached doesn't keep the run going
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 patient(r, "a", 100.0, 2.0)
+            @schedule at 0.0 patient(r, "b", 100.0, 2.0)
+            start_simulation()
+            @test current_time() == 4.0
+            @test isempty(EventLoom.notices(EventLoom._sim().future_event_list))
+        end
+        @test r.queue_length.stats.n == 4.0
+    end
+
+    @testset "request returns whether it got the units" begin
+        out = Ref{Any}()
+        for (t, got, at) in ((0, false, 0.0), (2, false, 2.0), (6, true, 5.0),
+                             (Inf, true, 5.0))
+            r = Resource(1)
+            @simulation begin
+                @schedule at 0.0 shopper(r, "s", 5.0)
+                @schedule at 0.0 asks(r, t, out)
+                start_simulation()
+            end
+            @test out[] === got
+            @test (got ? r.wait : r.abandoned).history.data[end] == at
+            @test r.abandoned.stats.n == (got ? 0 : 1)
+            @test r.allocated.value == (got ? 1 : 0)    # asks keeps it
+        end
+        # With no patience, it still takes a free unit, and never queues
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 asks(r, 0, out)
+            start_simulation()
+            @test out[] === true
+            @schedule now asks(r, 0, out)
+            start_simulation()
+            @test out[] === false
+        end
+        @test r.queue_length.stats.max == 0
+    end
+
+    @testset "units freed just as patience runs out are handed over" begin
+        # b's patience and a's service both end at 5, whichever was scheduled
+        # first. c's runs out then too, and it isn't served
+        for first in ("a", "b")
+            empty!(RUN)
+            r = Resource(1)
+            @simulation begin
+                @schedule at 0.0 holder(r)
+                first == "a" && @schedule at 5.0 freeit(r)
+                @schedule at 1.0 patient(r, "b", 4.0, 1.0)
+                @schedule at 2.0 patient(r, "c", 3.0, 1.0)
+                first == "b" && @schedule at 3.0 EventLoom.Event("later",
+                    () -> @schedule in 2.0 freeit(r))
+                start_simulation()
+            end
+            @test RUN == ["0.0: holding", "5.0: freed by event", "5.0: b starts",
+                          "5.0: c gives up", "6.0: b ends"]
+        end
+    end
+
+    @testset "patience with several units, priorities and interrupts" begin
+        # When b, which needs both units, gives up, c can have the free one
+        empty!(RUN)
+        r = Resource(2)
+        @simulation begin
+            @schedule at 0.0 patient(r, "a", Inf, 10.0)
+            @schedule at 1.0 patient(r, "b", 3.0, 1.0; n = 2, p = 1)
+            @schedule at 2.0 patient(r, "c", 5.0, 1.0)
+            start_simulation()
+        end
+        @test RUN == ["0.0: a starts", "4.0: b gives up", "4.0: c starts",
+                      "5.0: c ends", "10.0: a ends"]
+        # Interrupted at 1. Resumed at 2, b waits again, until 4; resumed at 4
+        # or 5, it is too late, even if the unit is free
+        for (back, busy, at) in ((2.0, 10.0, 4.0), (4.0, 10.0, 4.0), (5.0, 3.0, 5.0))
+            empty!(RUN)
+            r = Resource(1)
+            out = Ref{Any}()
+            @simulation begin
+                b = patient(r, "b", 4.0, 1.0)
+                @schedule at 0.0 patient(r, "a", Inf, busy)
+                @schedule at 0.0 b
+                @schedule at 1.0 snatch(b, out)
+                # Looks past the old timer while b is interrupted
+                @schedule at back EventLoom.Event("back", () -> resume(b, out[]))
+                start_simulation(until = 1.5)
+                start_simulation()
+            end
+            @test "$at: b gives up" in RUN
+            @test r.abandoned.history.data == [at]
+            @test r.queue_length.value == 0
+        end
+        # Resumed in time, with the unit free
+        empty!(RUN)
+        r = Resource(1)
+        out = Ref{Any}()
+        @simulation begin
+            b = patient(r, "b", 4.0, 1.0)
+            @schedule at 0.0 patient(r, "a", Inf, 2.0)
+            @schedule at 0.0 b
+            @schedule at 1.0 snatch(b, out)
+            @schedule at 3.0 EventLoom.Event("back", () -> resume(b, out[]))
+            start_simulation()
+            @test current_time() == 4.0
+        end
+        @test "3.0: b starts" in RUN && r.abandoned.stats.n == 0
+    end
+
+    @testset "patience over several runs, and resets" begin
+        empty!(RUN)
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 holder(r)
+            @schedule at 0.0 patient(r, "b", 5.0, 1.0)
+            start_simulation(until = 3.0)
+            @test r.wait.history.data == [0.0, 3.0]
+            start_simulation(until = 5.0)
+            @test RUN[end] == "5.0: b gives up"
+            @test r.wait.history.data == [0.0]          # b is in abandoned
+            @test r.abandoned.history.data == [5.0]
+            reset_stats!(r)
+            @test r.abandoned.stats.n == 0
+        end
+        @test isnothing(Resource(1; history = false).abandoned.history)
+        @test isnothing(Resource().abandoned.stats)
+    end
+
+    @testset "patience is checked" begin
+        for t in (-1, NaN)
+            e = try
+                @simulation begin
+                    @schedule at 0.0 asks(Resource(1), t, Ref{Any}())
+                    start_simulation()
+                end
+            catch err
+                err.task.exception.exception
+            end
+            @test e isa ArgumentError && occursin("patience", e.msg)
         end
     end
 
