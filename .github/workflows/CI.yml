@@ -21,6 +21,13 @@ jobs:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    permissions:
+      actions: write    # As above: these replace the workflow's permissions
+      contents: read
+      id-token: write   # Lets Codecov check where the upload comes from
+    env:
+      # Coverage is the same everywhere, so one job measures and uploads it
+      COVERAGE: ${{ matrix.version == '1' && matrix.os == 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -38,6 +45,18 @@ jobs:
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
+        with:
+          coverage: ${{ env.COVERAGE }}
+      - uses: julia-actions/julia-processcoverage@v1
+        if: env.COVERAGE == 'true'
+      - uses: codecov/codecov-action@v7
+        if: env.COVERAGE == 'true'
+        with:
+          files: lcov.info
+          disable_search: true
+          # Pull requests from forks can't use OIDC, and upload without it
+          use_oidc: ${{ !github.event.pull_request.head.repo.fork }}
+          fail_ci_if_error: false   # A problem at Codecov doesn't fail the tests
 
   examples:
     name: Examples
