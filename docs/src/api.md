@@ -10,11 +10,13 @@ CurrentModule = EventLoom
 
 ```@docs
 @event
+@activity
 @process
 @schedule
 @simulation
 @with_resource
 Event
+Activity
 Process
 Simulation
 ```

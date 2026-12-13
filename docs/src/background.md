@@ -350,22 +350,25 @@ domain-specific language embedded in Julia. The terms above map onto it like thi
 |:--------|:-------------|
 | Event list | The simulation's list of scheduled events and processes, filled with [`@schedule`](@ref) and run in time order by [`start_simulation`](@ref) |
 | Event | A function defined with [`@event`](@ref), which happens at an instant |
+| Activity | A function defined with [`@activity`](@ref), with a start, a duration and a stop |
 | Process | A function defined with [`@process`](@ref), written as sequential code that runs over simulated time using [`work`](@ref), [`hold`](@ref) and [`suspend`](@ref). Processes are coroutines (Julia tasks) |
 | Resource | A [`Resource`](@ref), which processes [`request`](@ref) and [`release`](@ref), and which records its queue and utilization |
 | Statistical analysis | [`Variable`](@ref)s and resources collect statistics as the simulation runs; [`print_stats`](@ref) and [`plot_history`](@ref) report them |
 | Monte Carlo runs | Repeated runs of a model, each in its own [`@simulation`](@ref) and with its own [`seed`](@ref) (see [Many runs](manual/running.md#Many-runs)) |
 | Communication between processes | Messages, sent with [`EventLoom.@send`](@ref) and accepted with [`EventLoom.@accept`](@ref) (see [Messages between processes](manual/processes.md#Messages-between-processes)) |
 
-Of the three approaches, EventLoom supports two, and models can mix them:
+EventLoom supports all three approaches, and models can mix them:
 
 | Approach | In EventLoom | Bank example |
 |:---------|:-------------|:-------------|
 | Event-based | [`@event`](@ref) defines the event classes; each event schedules the events that follow it | [Event-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Event-Based-Bank-Model.jl) |
 | Process-based | [`@process`](@ref) defines the customer's life cycle, and a [`Resource`](@ref) models the tellers | [Process-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Process-Based-Bank-Model.jl) |
-| Both | Events for the arrivals, processes for the customers | [Mixed-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Mixed-Bank-Model.jl) |
-| Activity-based | Not supported yet | |
+| Event- and process-based | Events for the arrivals, processes for the customers | [Mixed-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Mixed-Bank-Model.jl) |
+| Activity-based | [`@activity`](@ref) defines the service, with the departure as its stop, which starts the next one | [Activities](manual/activities.md#A-bank-with-activities) |
 
-Continuous and hybrid simulation are not supported yet either.
+An activity starts when it is scheduled. EventLoom doesn't yet start activities by
+itself when a condition is met, such as a teller being free, so the model has to do that.
+Continuous and hybrid simulation are not supported yet.
 
 ### The bank example in EventLoom
 

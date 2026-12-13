@@ -9,9 +9,9 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.md)
 
 EventLoom is a Julia package for discrete-event simulation. You build a model
-from **events**, which happen at an instant, and **processes**, which run over
-time and are written as ordinary sequential code. You schedule them on a
-simulated clock, and **resources** and **variables** collect statistics such
+from **events**, which happen at an instant, **activities**, which have a
+start, a duration and a stop, and **processes**, which run over time and are
+written as ordinary sequential code. You schedule them on a simulated clock, and **resources** and **variables** collect statistics such
 as queue lengths and waiting times as the simulation runs.
 
 EventLoom is in early development. The API may change, and the package isn't
@@ -31,6 +31,7 @@ is a shorter tour.
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [Scheduling](#scheduling)
+- [Activities](#activities)
 - [Processes](#processes)
 - [Resources](#resources)
 - [Statistics](#statistics)
@@ -161,6 +162,46 @@ end
 1.0: tick 2
 2.0: tick 3
 ```
+
+## Activities
+
+An activity is something that takes time. Define one with `@activity`, giving
+its start, its duration and its stop:
+
+```julia
+@activity service(customer, idle) begin
+    @start begin
+        teller = pop!(idle)
+        println(current_time(), ": ", teller, " starts serving ", customer)
+    end
+    @duration 3.0
+    @stop begin
+        println(current_time(), ": ", teller, " finishes serving ", customer)
+        push!(idle, teller)
+    end
+end
+
+@simulation begin
+    idle = ["Tom", "Sue"]
+    @schedule at 0.0 service("Ann", idle)
+    @schedule at 1.0 service("Bob", idle)
+    start_simulation()
+end
+```
+
+```
+0.0: Sue starts serving Ann
+1.0: Tom starts serving Bob
+3.0: Sue finishes serving Ann
+4.0: Tom finishes serving Bob
+```
+
+The stop can use variables set in the start, such as `teller`. The duration can
+be any expression, such as a random number, and is worked out when the activity
+starts. `@start` and `@stop` can be left out.
+
+An activity can't wait for a resource or be interrupted. Use a process for
+that.
 
 ## Processes
 
@@ -506,7 +547,7 @@ end
 
 | | |
 |---|---|
-| Modeling | `@event`, `@process`, `@schedule`, `@simulation`, `@with_resource`, `Event`, `Process`, `Simulation` |
+| Modeling | `@event`, `@activity`, `@process`, `@schedule`, `@simulation`, `@with_resource`, `Event`, `Activity`, `Process`, `Simulation` |
 | Running | `start_simulation`, `stop_simulation`, `current_time`, `current_trace`, `current_trace!` |
 | Process control | `work`, `hold`, `suspend`, `interrupt`, `resume` |
 | Resources | `Resource`, `request`, `release` |
@@ -544,8 +585,9 @@ notice. That includes:
 The first three bank models follow the event-based and process-based
 approaches, and a mix of the two, described in the
 [Background](https://mdouglaswilliams.github.io/EventLoom.jl/dev/background/#Approaches-to-discrete-event-simulation)
-page. EventLoom doesn't support the activity-based approach yet. The open-loop
-and closed-loop models each take around 20 seconds.
+page. For the activity-based approach, see the bank in the manual's
+[Activities](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/activities/)
+page. The open-loop and closed-loop models each take around 20 seconds.
 
 Each example is seeded, so it gives the same results every run. The examples
 need Distributions and Plots. To run one, open Julia in the repository's root

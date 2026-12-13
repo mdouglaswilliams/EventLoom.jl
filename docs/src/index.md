@@ -3,9 +3,9 @@
 *Events and processes woven together*
 
 EventLoom is a Julia package for discrete-event simulation. You build a model
-from **events**, which happen at an instant, and **processes**, which run over
-time and are written as ordinary sequential code. You schedule them on a
-simulated clock, and **resources** and **variables** collect statistics such
+from **events**, which happen at an instant, **activities**, which have a
+start, a duration and a stop, and **processes**, which run over time and are
+written as ordinary sequential code. You schedule them on a simulated clock, and **resources** and **variables** collect statistics such
 as queue lengths and waiting times as the simulation runs.
 
 !!! note
@@ -61,7 +61,8 @@ scheduled, in time order, until nothing is left or the simulation is stopped.
   simulation. It works through a small bank by hand and then in EventLoom, and
   shows where EventLoom fits.
 - The **Manual** explains each part of a model, with examples:
-  [events and scheduling](manual/events.md), [processes](manual/processes.md),
+  [events and scheduling](manual/events.md),
+  [activities](manual/activities.md), [processes](manual/processes.md),
   [resources](manual/resources.md),
   [statistics and plotting](manual/statistics.md), and
   [running a simulation](manual/running.md), including stopping, tracing and
