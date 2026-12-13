@@ -44,6 +44,10 @@ Represents a process in a simulation.
       instant.
 - `visit::Any`: the record of its time in the system, for the
       [`ProcessStats`](@ref) it names in `@stats`, or `nothing`
+- `sending::Any`: the process and the message it is waiting for a response to,
+      as a tuple, or `nothing`
+- `cancelling::Bool`: true from when [`cancel`](@ref) is called until the
+      process runs again, and ends
 
 A process made by a [`@process`](@ref) function builds its name only when
 `name` is read, as an event does (see [`Event`](@ref)). `queue`, `acceptors`
@@ -73,6 +77,8 @@ mutable struct Process <: ActiveElement
     storage::Union{IdDict{Symbol, Any}, Nothing}
     scheduled_in::Any               # a Simulation (defined later) or nothing
     visit::Any                      # a Visit (defined later) or nothing
+    sending::Any                    # (Process, Message) or nothing
+    cancelling::Bool
     function Process(form::Union{String, CallName}, task::Task)
         x = new(form,
                 :created,
@@ -84,6 +90,8 @@ mutable struct Process <: ActiveElement
         x.storage = nothing
         x.scheduled_in = nothing
         x.visit = nothing
+        x.sending = nothing
+        x.cancelling = false
         return x
     end
 end
@@ -195,7 +203,7 @@ macro process(sig, body)
                         catch e
                             if e isa StopSimulation
                                 _stopped!(e)
-                            else
+                            elseif !(e isa CancelProcess)
                                 # start_simulation throws it as a ProcessError
                                 _failed!(e, catch_backtrace())
                             end

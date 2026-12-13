@@ -301,6 +301,8 @@ You can also stop and restart a process from outside it:
   accept a message stops waiting.
 - `resume(p, notice)` puts it back, to finish `notice.time` from now. You can
   change `notice.time` first, for example when the process speeds up.
+- `cancel(p)` ends `p`, for example a customer who gives up waiting. It gives
+  back the units it took with `@with_resource`.
 - Inside a process, `suspend()` waits until something else schedules the
   process again, for example with `@schedule now p`.
 
@@ -611,7 +613,7 @@ end
 |---|---|
 | Modeling | `@event`, `@activity`, `@process`, `@schedule`, `@simulation`, `@with_resource`, `Event`, `Activity`, `Process`, `Simulation` |
 | Running | `start_simulation`, `stop_simulation`, `current_time`, `current_trace`, `current_trace!` |
-| Process control | `work`, `hold`, `suspend`, `interrupt`, `resume` |
+| Process control | `work`, `hold`, `suspend`, `interrupt`, `resume`, `cancel` |
 | Resources | `Resource`, `request`, `release` |
 | Statistics | `Variable`, `ActivityStats`, `ProcessStats`, `increment!`, `decrement!`, `print_stats`, `reset_stats!`, `plot_history` |
 | Information | `greet` |

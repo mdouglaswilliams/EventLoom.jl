@@ -69,14 +69,21 @@ function _await_rendezvous(process::Process)
         message, acceptor, accepted = rendezvous(process)
         accepted && return (message, acceptor)
         process_state!(process, :accepting)
-        yieldto(control_task())
+        _pause!(process)
     end
 end
 
-"Send `response` to the sender of `message` and let it continue now."
+"""
+Send `response` to the sender of `message` and let it continue now, unless it
+was cancelled while it waited.
+"""
 function _reply!(message::Message, response)
-    message.caller.response = response
-    schedule_immediate(message.caller.notice)
+    caller = message.caller
+    sending = caller.sending
+    !isnothing(sending) && sending[2] === message || return nothing
+    caller.sending = nothing
+    caller.response = response
+    schedule_immediate(caller.notice)
     return nothing
 end
 
@@ -165,10 +172,12 @@ function _send(sender::Process, callee::Process, name::Symbol, args::Vector{Any}
         throw(ArgumentError("$sender can't send $name to itself"))
     callee.state === :terminated &&
         throw(ArgumentError("$callee has terminated, so it can't accept $name"))
-    push!(callee.queue, Message(current_time(), sender, name, args))
+    message = Message(current_time(), sender, name, args)
+    push!(callee.queue, message)
+    sender.sending = (callee, message)
     _accepts(callee, name) && schedule_immediate(callee.notice)
     process_state!(sender, :delayed)
-    yieldto(control_task())
+    _pause!(sender)
     return sender.response
 end
 

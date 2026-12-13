@@ -231,9 +231,40 @@ function wait_or_work(delay::Real)
     delay >= 0 ||
         throw(ArgumentError("work, hold and wait need a delay of 0 or more, " *
                             "got $delay"))
-    process_state!(current_process(), :working)
-    @schedule in delay current_process()
+    process = current_process()
+    process_state!(process, :working)
+    @schedule in delay process
+    _pause!(process)
+end
+
+"""
+    CancelProcess <: Exception
+
+Thrown in a process, where it is waiting, by [`cancel`](@ref). It ends the
+process without stopping the simulation.
+"""
+struct CancelProcess <: Exception end
+
+"""
+    _pause!(process::Process)
+
+Go back to the main loop from `process`, the current process, until something
+schedules it again. Throw a [`CancelProcess`](@ref) then if it was cancelled
+meanwhile.
+"""
+function _pause!(process::Process)
     yieldto(control_task())
+    _check_cancelled(process)
+    return nothing
+end
+
+"Throw a [`CancelProcess`](@ref), once, if the current process was cancelled."
+function _check_cancelled(process::Process)
+    if process.cancelling
+        process.cancelling = false      # so its cleanup can wait, if it needs to
+        throw(CancelProcess())
+    end
+    return nothing
 end
 
 """
@@ -463,7 +494,7 @@ function suspend()
     process = current_process()
     isnothing(process) && error("suspend must be called within a process")
     process_state!(process, :suspended)
-    yieldto(control_task())
+    _pause!(process)
 end
 
 """
@@ -478,8 +509,8 @@ Interrupt the execution of a waiting process and return its notice, to pass to
   queue, and the notice's `time` is 0. Resumed, it asks for the resource
   again: it takes the units if it can, or joins the queue behind the others
   with its priority. Its wait, from its first request, is recorded once it
-  gets them. A process that is never
-  resumed has simply left the queue, for example a customer who gives up.
+  gets them. To take
+  a process out of the queue for good, use [`cancel`](@ref).
 - A process waiting in `EventLoom.@accept` for a message stops waiting, and
   the notice's `time` is 0. Resumed, it waits again, and takes at once a
   message that arrived meanwhile. Messages sent to it while it is interrupted
@@ -534,4 +565,81 @@ function resume(process::Process, notice::Notice)
     process_state!(process, :working)
     notice.time += sim.time
     schedule(sim, notice)
+end
+
+"""
+    cancel(process::Process)
+
+End a process, for example a customer who gives up waiting. Return `true`, or
+`false` if it has already ended or been cancelled.
+
+The process is taken out of whatever it is waiting for: the clock, the queue of
+a [`Resource`](@ref) or a message. It can also be suspended or interrupted. It
+runs next, at the current time, once the event or process that called `cancel`
+ends or waits. An exception is then thrown where it was waiting, so its
+`finally` blocks run, and [`@with_resource`](@ref) gives back its units. The
+simulation carries on.
+
+- A process that hasn't started never runs.
+- A process can cancel itself, which ends it at once.
+- A process waiting in a resource's queue leaves no wait in the resource's
+  statistics. Its time in the system is recorded in its [`ProcessStats`](@ref),
+  if it has one.
+- Units taken with [`request`](@ref) are given back only if the process does it,
+  in a `finally` block.
+- A `catch` in the process that catches every exception also catches this one,
+  and the process carries on.
+- If it has been sent a message it hasn't answered, the sender goes on waiting.
+
+Throws an `ArgumentError` if the process is running, or scheduled, in another
+simulation.
+
+# Example
+```julia
+@event give_up(p) begin
+    p.state === :delayed && cancel(p)    # only if it is still waiting
+end
+
+@event arrive(tellers) begin
+    p = customer(tellers)
+    @schedule now p
+    @schedule in 5.0 give_up(p)
+end
+```
+"""
+function cancel(process::Process)
+    sim = _sim()
+    process === sim.process && throw(CancelProcess())
+    (process.state === :terminated || process.cancelling) && return false
+    (process.state === :active ||
+     !(process.scheduled_in === sim || isnothing(process.scheduled_in))) &&
+        throw(ArgumentError("$process is in another simulation, so it can't " *
+                            "be cancelled in this one"))
+    _stop_waiting!(sim, process)
+    if process.state === :created
+        process_state!(process, :terminated)
+    else
+        process.cancelling = true
+        schedule_immediate(sim, process.notice)
+    end
+    return true
+end
+
+"Take a process that isn't running out of whatever it is waiting for."
+function _stop_waiting!(sim::Simulation, process::Process)
+    if _on_future_list(sim, process)
+        process.notice.seq = 0          # its heap entry is now stale, and skipped
+    elseif process.scheduled_in === sim
+        filter!(notice -> notice.element !== process, sim.now_event_list)
+    elseif process.state === :delayed && !isnothing(process.sending)
+        # Take back its message, if it hasn't been accepted. If it has, _reply!
+        # sees that the process no longer waits for a response
+        callee, message = process.sending
+        filter!(queued -> queued !== message, callee.queue)
+    elseif process.state === :delayed
+        _leave_queue!(sim, process)
+    end
+    process.sending = nothing
+    _listed!(process, nothing)
+    return nothing
 end
