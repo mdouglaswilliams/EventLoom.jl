@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Activities · EventLoom.jl</title><meta name="title" content="Activities · EventLoom.jl"/><meta property="og:title" content="Activities · EventLoom.jl"/><meta property="twitter:title" content="Activities · EventLoom.jl"/><meta name="description" content="Documentation for EventLoom.jl."/><meta property="og:description" content="Documentation for EventLoom.jl."/><meta property="twitter:description" content="Documentation for EventLoom.jl."/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">EventLoom.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><a class="tocitem" href="../../background/">Background</a></li><li><span class="tocitem">Manual</span><ul><li><a class="tocitem" href="../events/">Events and scheduling</a></li><li class="is-active"><a class="tocitem" href>Activities</a><ul class="internal"><li><a class="tocitem" href="#A-bank-with-activities"><span>A bank with activities</span></a></li><li><a class="tocitem" href="#Activities,-events-and-processes"><span>Activities, events and processes</span></a></li></ul></li><li><a class="tocitem" href="../processes/">Processes</a></li><li><a class="tocitem" href="../resources/">Resources</a></li><li><a class="tocitem" href="../statistics/">Statistics and plotting</a></li><li><a class="tocitem" href="../running/">Running a simulation</a></li></ul></li><li><a class="tocitem" href="../../examples/">Examples</a></li><li><a class="tocitem" href="../../api/">API reference</a></li><li><a class="tocitem" href="../../internals/">Internals</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Manual</a></li><li class="is-active"><a href>Activities</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Activities</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/EventLoom.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/docs/src/manual/activities.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Activities"><a class="docs-heading-anchor" href="#Activities">Activities</a><a id="Activities-1"></a><a class="docs-heading-anchor-permalink" href="#Activities" title="Permalink"></a></h1><p>An activity is something that takes time, such as a customer being served. It has three parts: a start, a duration and a stop. Define one with <a href="../../api/#EventLoom.@activity"><code>@activity</code></a>, which defines a function, as <code>@event</code> does:</p><pre><code class="language-julia hljs">using EventLoom
+
+@activity service(customer, idle) begin
+    @start begin
+        teller = pop!(idle)
+        println(current_time(), &quot;: &quot;, teller, &quot; starts serving &quot;, customer)
+    end
+    @duration teller == &quot;Sue&quot; ? 3.0 : 5.0
+    @stop begin
+        println(current_time(), &quot;: &quot;, teller, &quot; finishes serving &quot;, customer)
+        push!(idle, teller)
+    end
+end
+
+@simulation begin
+    idle = [&quot;Tom&quot;, &quot;Sue&quot;]
+    @schedule at 0.0 service(&quot;Ann&quot;, idle)
+    @schedule at 1.0 service(&quot;Bob&quot;, idle)
+    start_simulation()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">0.0: Sue starts serving Ann
+1.0: Tom starts serving Bob
+3.0: Sue finishes serving Ann
+6.0: Tom finishes serving Bob</code></pre><p>Calling the function creates an <a href="../../api/#EventLoom.Activity"><code>Activity</code></a>, and <a href="../../api/#EventLoom.@schedule"><code>@schedule</code></a> sets when it starts. Then:</p><ol><li>The <code>@start</code> section runs.</li><li>The <code>@duration</code> expression is worked out. It can be any expression, such as a random number, and can&#39;t be negative.</li><li>The <code>@stop</code> section runs that much later.</li></ol><p>Variables set in the start section, such as <code>teller</code>, can be used in the other two. Each activity has its own.</p><p><code>@start</code> and <code>@stop</code> can be left out, so an activity that only lets time pass is</p><pre><code class="language-julia hljs">@activity delay(d) begin
+    @duration d
+end</code></pre><h2 id="A-bank-with-activities"><a class="docs-heading-anchor" href="#A-bank-with-activities">A bank with activities</a><a id="A-bank-with-activities-1"></a><a class="docs-heading-anchor-permalink" href="#A-bank-with-activities" title="Permalink"></a></h2><p>Activities can start other activities. Here the stop of one service starts the next if anyone is waiting, so the model needs no departure event:</p><pre><code class="language-julia hljs">using EventLoom: Queue, enqueue!, dequeue!
+using Random
+Random.seed!(42)
+
+free = Ref(2)                                  # tellers free
+line = Queue{Int}()                            # customers waiting
+
+@activity serve(customer) begin
+    @start free[] -= 1
+    @duration 2.0 + 8.0 * rand()               # uniform on [2, 10)
+    @stop begin
+        free[] += 1
+        isempty(line) || @schedule now serve(dequeue!(line))
+    end
+end
+
+@activity arrivals(i, n) begin                 # customer i, then the next
+    @start free[] &gt; 0 ? (@schedule now serve(i)) : enqueue!(line, i)
+    @duration -4.0 * log(rand())               # exponential, mean 4
+    @stop i &lt; n &amp;&amp; @schedule now arrivals(i + 1, n)
+end
+
+@simulation begin
+    @schedule at 0.0 arrivals(1, 100)
+    start_simulation()
+end
+
+print_stats(line.n; title = &quot;Queue length&quot;)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Queue length
+     min = 0
+     max = 7
+       n = 366.0354386365616
+    mean = 0.6074109636229333
+variance = 1.2876048301943943
+  stddev = 1.1347267645536498</code></pre><h2 id="Activities,-events-and-processes"><a class="docs-heading-anchor" href="#Activities,-events-and-processes">Activities, events and processes</a><a id="Activities,-events-and-processes-1"></a><a class="docs-heading-anchor-permalink" href="#Activities,-events-and-processes" title="Permalink"></a></h2><p>An activity is made of two events, its start and its stop, and <a href="../running/#Tracing">tracing</a> shows both:</p><pre><code class="language-julia hljs">@simulation begin
+    current_trace!(true)
+    @schedule at 0.0 delay(2.0)
+    start_simulation()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">    0.000: Activity delay(2.0) start
+    2.000: Activity delay(2.0) stop</code></pre><p>So, like an event, it can&#39;t wait for a <a href="../resources/">resource</a> with <a href="../../api/#EventLoom.request"><code>request</code></a>, and it can&#39;t be interrupted. It also starts only when it is scheduled, not by itself when a condition is met. For something that waits, or that has several steps, use a <a href="../processes/">process</a>.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../events/">« Events and scheduling</a><a class="docs-footer-nextpage" href="../processes/">Processes »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 13 December 2026 06:32">Sunday 13 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
