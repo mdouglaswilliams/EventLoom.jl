@@ -231,6 +231,7 @@ _fresh(::TalliedHistory{T}, ::T) where {T<:Real} = TalliedHistory{T}()
 """
     reset_stats!(var::Variable)
     reset_stats!(resource::Resource)
+    reset_stats!(stats::ActivityStats)
     reset_stats!(queue)
 
 Start the statistics and history again from now, for example at the end of a
@@ -242,10 +243,11 @@ The value of a variable doesn't change. Time-weighted data counts from now,
 with the current value, and tallied data starts with no observations. A plot
 of the new history starts at time 0.
 
-For a [`Resource`](@ref), its four variables are reset, and for a queue, such
-as `EventLoom.Queue`, its length `n`. Units in use and processes waiting stay
-as they are. A process that is waiting now records its full wait, including
-the part before the reset, when it gets a unit.
+For a [`Resource`](@ref) or an [`ActivityStats`](@ref), all its variables are
+reset, and for a queue, such as `EventLoom.Queue`, its length `n`. Units in use,
+activities in progress, and processes and activities waiting stay as they are.
+One that is waiting now records its full wait, including the part before the
+reset, when it gets a unit or starts.
 
 The `stats` and `history` read before the reset keep their data, so the
 statistics of the warm-up period can be saved first.

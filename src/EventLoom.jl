@@ -60,8 +60,8 @@ export work, hold, suspend, interrupt, resume
 export Resource, request, release
 
 # Variables and statistics
-export Variable, increment!, decrement!, print_stats, reset_stats!,
-       plot_history
+export Variable, ActivityStats, increment!, decrement!, print_stats,
+       reset_stats!, plot_history
 
 # Information
 export greet, seed
@@ -97,6 +97,7 @@ include("Simulation.jl")
 include("Control.jl")
 include("Rendezvous.jl")
 include("Variable.jl")
+include("ActivityStats.jl")
 include("Queue.jl")
 include("Resource.jl")
 

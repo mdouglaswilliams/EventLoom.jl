@@ -149,6 +149,17 @@ end
     @stop push!(idle, teller)
 end
 @event set(ref, value) begin ref[] = value end
+@activity counted(stats, idle, d) begin
+    @stats stats
+    @when !isempty(idle)
+    @start teller = popfirst!(idle)
+    @duration d
+    @stop push!(idle, teller)
+end
+@activity unguarded(stats, d) begin
+    @stats stats
+    @duration d
+end
 
 # Processes for the Variable tests below
 using EventLoom: Variable
@@ -611,6 +622,98 @@ end
                      "    1.500: Activity teller_job(a, $(Int[]), 1.5) stop\n"
     end
 
+    @testset "ActivityStats records waits, queue length and activity" begin
+        # One teller. a runs 0-4; b waits from 1 to 4 and c from 2 to 6; b runs
+        # 4-6, c 6-7; d starts at once at 9 and runs to 10
+        for history in (true, false)
+            s = ActivityStats("s"; history)
+            idle = [1]
+            @simulation begin
+                for (t, d) in ((0.0, 4.0), (1.0, 2.0), (2.0, 1.0), (9.0, 1.0))
+                    @schedule at t counted(s, idle, d)
+                end
+                start_simulation()
+            end
+            @test (s.wait.stats.n, s.wait.stats.max) == (4, 4.0)
+            @test s.wait.stats.mean ≈ 1.75
+            @test s.queue_length.stats.n == 10.0
+            @test s.queue_length.stats.mean ≈ 0.7
+            @test s.active.stats.mean ≈ 0.8
+            @test (s.queue_length.value, s.active.value) == (0, 0)
+            if history
+                @test s.wait.history.data == [0.0, 3.0, 4.0, 0.0]
+                # No entries for a and d, which start at once
+                @test s.queue_length.history.data == [0, 1, 2, 1, 0]
+            else
+                @test isnothing(s.wait.history) && isnothing(s.active.history)
+            end
+        end
+        @test string(ActivityStats()) == "ActivityStats activity"
+    end
+
+    @testset "ActivityStats match a Resource's statistics" begin
+        rng = MersenneTwister(7)
+        jobs = [(0.5 * i + rand(rng), 2 * rand(rng)) for i in 1:200]
+        r = Resource(2)
+        s = ActivityStats()
+        @simulation begin
+            for (t, d) in jobs
+                @schedule at t taker(r, "x", 1, 0, d)
+            end
+            start_simulation()
+        end
+        @simulation begin
+            idle = [1, 2]
+            for (t, d) in jobs
+                @schedule at t counted(s, idle, d)
+            end
+            start_simulation()
+        end
+        @test s.wait.history.data ≈ r.wait.history.data
+        @test s.queue_length.stats.mean ≈ r.queue_length.stats.mean
+        @test s.queue_length.stats.max == r.queue_length.stats.max > 1
+        @test s.active.stats.mean ≈ r.allocated.stats.mean
+    end
+
+    @testset "ActivityStats over several runs and resets" begin
+        # One teller, busy to 10. b waits from 0, and the other from 1
+        s = ActivityStats()
+        other = ActivityStats()
+        idle = [1]
+        @simulation begin
+            @schedule at 0.0 counted(s, idle, 10.0)
+            @schedule at 0.0 counted(s, idle, 1.0)
+            @schedule at 1.0 counted(other, idle, 1.0)
+            start_simulation(until = 4.0)
+            @test s.wait.history.data == [0.0, 4.0]
+            @test other.wait.history.data == [3.0]
+            start_simulation(until = 6.0)
+            @test s.wait.history.data == [0.0, 6.0]
+            @test reset_stats!(s) === s
+            @test (s.wait.stats.n, s.queue_length.value, s.active.value) == (0, 1, 1)
+            start_simulation(until = 8.0)
+            @test s.wait.history.data == [8.0]
+            @test (s.active.stats.n, s.active.stats.mean) == (2.0, 1.0)
+            start_simulation()
+        end
+        @test s.wait.history.data == [10.0]        # the full wait
+        @test other.wait.history.data == [10.0]
+        @test (s.queue_length.value, s.active.value) == (0, 0)
+    end
+
+    @testset "@stats without @when, and with nothing" begin
+        s = ActivityStats()
+        @simulation begin
+            @schedule at 1.0 unguarded(s, 2.0)
+            @schedule at 2.0 unguarded(s, 2.0)
+            @schedule at 2.0 unguarded(nothing, 2.0)
+            @schedule at 2.0 counted(nothing, [1], 2.0)
+            start_simulation()
+        end
+        @test s.active.history.data == [0, 1, 2, 1, 0]
+        @test (s.wait.stats.n, s.queue_length.stats.max) == (0, 0)
+    end
+
     @testset "activities explain their errors" begin
         failure(activity) = try
             @simulation begin
@@ -628,6 +731,8 @@ end
         @test e isa ErrorException && occursin("return can't be used", e.msg)
         e = failure(guarded("a", Ref{Any}(1)))
         @test e isa ArgumentError && occursin("@when condition", e.msg)
+        e = failure(unguarded(Variable(0), 1.0))
+        @test e isa ArgumentError && occursin("@stats", e.msg)
         # An activity isn't a process, so it can't request a resource
         @test failure(waiting()) isa ErrorException
     end
@@ -671,6 +776,11 @@ end
         @test_throws ArgumentError @macroexpand @activity f(x) begin
             @start x
             @when x
+            @duration x
+        end
+        @test_throws ArgumentError @macroexpand @activity f(x) begin
+            @when x
+            @stats x
             @duration x
         end
         @test_throws ArgumentError @macroexpand @activity f(x) begin
@@ -1760,7 +1870,7 @@ end
             "current_trace", "current_trace!",
             "work", "hold", "suspend", "interrupt", "resume",
             "Resource", "request", "release",
-            "Variable", "increment!", "decrement!", "print_stats",
+            "Variable", "ActivityStats", "increment!", "decrement!", "print_stats",
             "reset_stats!",
             "plot_history",
             "greet", "seed"]))
