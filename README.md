@@ -4,6 +4,7 @@
 
 [![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/EventLoom.jl/dev/)
 [![CI](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/CI.yml)
+[![Coverage](https://codecov.io/gh/mdouglaswilliams/EventLoom.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/mdouglaswilliams/EventLoom.jl)
 [![Documentation](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/Documentation.yml/badge.svg)](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/Documentation.yml)
 [![Julia 1.10+](https://img.shields.io/badge/julia-1.10%2B-9558B2.svg)](https://julialang.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.md)

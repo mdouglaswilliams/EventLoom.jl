@@ -4,4 +4,5 @@
 *.jl.cov
 *.jl.*.cov
 *.jl.mem
+/lcov.info
 /docs/Manifest.toml
