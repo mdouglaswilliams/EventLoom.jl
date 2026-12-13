@@ -1,9 +1,9 @@
 # # Event-Based Bank Model
 #
-# A SimEngine.jl example of a bank with **two tellers** and a **single queue**,
+# An EventLoom.jl example of a bank with **two tellers** and a **single queue**,
 # built from events only. The model keeps track of which tellers are busy and
 # who is waiting itself, without processes or a `Resource`. Compare
-# `Process-Based-Bank-Model.jl`, where SimEngine does that bookkeeping.
+# `Process-Based-Bank-Model.jl`, where EventLoom does that bookkeeping.
 #
 # ## The model
 #
@@ -51,14 +51,14 @@
 # include("examples/Event-Based-Bank-Model.jl")
 # ```
 
-using SimEngine
-using SimEngine: FifoQueue, enqueue!, dequeue!  # queues aren't exported
-using Plots         # enables SimEngine's plot_history
+using EventLoom
+using EventLoom: FifoQueue, enqueue!, dequeue!  # queues aren't exported
+using Plots         # enables EventLoom's plot_history
 
 using Distributions: Exponential, Uniform
 using Random
 
-SimEngine.greet()
+EventLoom.greet()
 
 const N_TELLERS = 2
 const MEAN_INTERARRIVAL_TIME = 4.0
@@ -155,7 +155,7 @@ end
 function run_simulation(n::Integer)
     @assert n > 0
     Random.seed!(SEED)
-    println("SimEngine.jl Event-Based Discrete-Event Simulation Example")
+    println("EventLoom.jl Event-Based Discrete-Event Simulation Example")
     println("$N_TELLERS-Teller, Single-Queue Bank Model")
     println("  Inter-arrival time = Exponential($MEAN_INTERARRIVAL_TIME)")
     println("  Service time = Uniform($MIN_SERVICE_TIME, $MAX_SERVICE_TIME)")

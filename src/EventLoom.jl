@@ -1,9 +1,9 @@
-#  ____  _           _____             _               _ _   |  Julia Simulation Engine
-# / ___|(_)_ __ ___ | ____|_ __   __ _(_)_ __   ___   (_) |  |
-# \___ \| | '_ ` _ \|  _| | '_ \ / _` | | '_ \ / _ \  | | |  |  M. Douglas Williams
-#  ___) | | | | | | | |___| | | | (_| | | | | |  __/_ | | |  |  and other contributors
-# |____/|_|_| |_| |_|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|  |
-#                                |___/              |__/     |
+#  _____                 _   _                             _ _   |  Events and processes
+# | ____|_   _____ _ __ | |_| |    ___   ___  _ __ ___    (_) |  |  woven together
+# |  _| \ \ / / _ \ '_ \| __| |   / _ \ / _ \| '_ ` _ \   | | |  |
+# | |___ \ V /  __/ | | | |_| |__| (_) | (_) | | | | | |_ | | |  |  M. Douglas Williams
+# |_____| \_/ \___|_| |_|\__|_____\___/ \___/|_| |_| |_(_)/ |_|  |  and other contributors
+#                                                       |__/     |
 #
 # A discrete-event simulation engine and language in Julia.
 #
@@ -11,7 +11,7 @@
 # information.
 
 """
-SimEngine is a reimplementation of the [Racket Simulation Collection](https://planet.racket-lang.org/display.ss?package=simulation.plt&owner=williams)
+EventLoom is a reimplementation of the [Racket Simulation Collection](https://planet.racket-lang.org/display.ss?package=simulation.plt&owner=williams)
 into the Julia programming language. The Simulation Collection implements a hybrid
 discrete and continuous event simulation engine for developing simulation models in
 Racket (formerly known as PLT Scheme). The Simulation Collection:
@@ -27,22 +27,22 @@ Julia was chosen because it supports metaprogramming (i.e., macros) -- which are
 to implement Domain Specific Languages (DSLs), tasks -- as a mechanism to retain local
 scope information for processes, extensive statistics and random number facilities, and
 a robust differential equation support -- required for continuous simulations.  However,
-SimEngine requires a completely different underlying simulation architecture since Julia
+EventLoom requires a completely different underlying simulation architecture since Julia
 does not support Scheme-style continuations, which are used by the Simulation Collection
 to implement processes.
 """
-module SimEngine
+module EventLoom
 
 using MacroTools: @capture, splitarg
 using Printf: @printf
-# Plotting (plot_history) lives in a package extension, ext/SimEnginePlotsExt.jl,
+# Plotting (plot_history) lives in a package extension, ext/EventLoomPlotsExt.jl,
 # loaded when Plots.jl is loaded too
 
 # Public API. Not exported on purpose: wait and schedule (Base exports both;
-# hold is the exported name for SimEngine.wait),
+# hold is the exported name for EventLoom.wait),
 # mean/variance/stddev (they clash with Statistics.jl; use v.stats.mean etc.),
 # the queues (they clash with DataStructures.jl), @send/@accept (not ready),
-# and internal machinery, which stays reachable as SimEngine.name.
+# and internal machinery, which stays reachable as EventLoom.name.
 
 # Modelling
 export @event, @process, @schedule, @simulation, @with_resource
@@ -120,21 +120,22 @@ end
 """
     greet(io::IO = stdout)
 
-Print the SimEngine.jl banner with the SimEngine and Julia versions.
+Print the EventLoom.jl banner with the EventLoom and Julia versions.
 """
 function greet(io::IO = stdout)
     printstyled(io, raw"""
-         ____  _           _____             _               _ _
-        / ___|(_)_ __ ___ | ____|_ __   __ _(_)_ __   ___   (_) |
-        \___ \| | '_ ` _ \|  _| | '_ \ / _` | | '_ \ / _ \  | | |
-         ___) | | | | | | | |___| | | | (_| | | | | |  __/_ | | |
-        |____/|_|_| |_| |_|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|
-                                       |___/              |__/
+         _____                 _   _                             _ _
+        | ____|_   _____ _ __ | |_| |    ___   ___  _ __ ___    (_) |
+        |  _| \ \ / / _ \ '_ \| __| |   / _ \ / _ \| '_ ` _ \   | | |
+        | |___ \ V /  __/ | | | |_| |__| (_) | (_) | | | | | |_ | | |
+        |_____| \_/ \___|_| |_|\__|_____\___/ \___/|_| |_| |_(_)/ |_|
+                                                              |__/
 
+        Events and processes woven together
         A discrete-event simulation engine and language in Julia
         """, color=:yellow)
-    printstyled(io, "SimEngine.jl version $(pkgversion(@__MODULE__))\n",
+    printstyled(io, "EventLoom.jl version $(pkgversion(@__MODULE__))\n",
                 "Julia version $VERSION\n", color=:yellow)
 end
 
-end # module SimEngine
+end # module EventLoom

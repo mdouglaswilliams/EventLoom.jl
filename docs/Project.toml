@@ -1,10 +1,10 @@
 [deps]
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
-SimEngine = "9681f46a-d817-493a-985d-eacc0f5ae092"
+EventLoom = "c6d6b537-03fe-48ad-a0a6-78d7d5c1ec97"
 
 [sources]
-SimEngine = {path = ".."}
+EventLoom = {path = ".."}
 
 [compat]
 Documenter = "1"

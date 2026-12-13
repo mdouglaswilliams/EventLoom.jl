@@ -8,14 +8,14 @@
 ENV["GKSwstype"] = "100"        # let Plots (GR) draw without a display
 
 using Documenter
-using SimEngine
+using EventLoom
 using Plots                     # loads plot_history, used in the examples
 
 makedocs(
-    sitename = "SimEngine.jl",
+    sitename = "EventLoom.jl",
     authors = "M. Douglas Williams and other contributors",
-    modules = [SimEngine],
-    repo = Remotes.GitHub("mdouglaswilliams", "SimEngine.jl"),   # for source links
+    modules = [EventLoom],
+    repo = Remotes.GitHub("mdouglaswilliams", "EventLoom.jl"),   # for source links
     format = Documenter.HTML(
         prettyurls = get(ENV, "CI", nothing) == "true",
         edit_link = "main",
@@ -39,7 +39,7 @@ makedocs(
 )
 
 deploydocs(
-    repo = "github.com/mdouglaswilliams/SimEngine.jl.git",
+    repo = "github.com/mdouglaswilliams/EventLoom.jl.git",
     devbranch = "main",
     push_preview = false,
 )

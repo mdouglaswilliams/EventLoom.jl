@@ -1,4 +1,4 @@
-# Benchmark of SimEngine's run loop: the time per event, and per process step,
+# Benchmark of EventLoom's run loop: the time per event, and per process step,
 # with different numbers of events pending on the future event list.
 #
 # Run it from the repository's root folder:
@@ -11,7 +11,7 @@
 # few steps, so creating and starting them is part of the time per step. Times
 # are in nanoseconds; compare runs on the same machine only.
 
-using SimEngine
+using EventLoom
 using Random
 
 const LEFT = Ref(0)

@@ -1,4 +1,4 @@
-using SimEngine
+using EventLoom
 using Test
 using Random: MersenneTwister
 
@@ -31,7 +31,7 @@ end
 end
 
 # Processes used by the tests below. Creating them doesn't run their bodies.
-using SimEngine: @process, Process, @simulation, Simulation
+using EventLoom: @process, Process, @simulation, Simulation
 
 @process customer(name, n::Int) begin
     println("$name x $n")
@@ -43,9 +43,9 @@ end
 @process popts(x; kws...) begin x end
 
 # Events and processes for the simulation control tests below
-using SimEngine: @schedule, start_simulation, work, Notice
+using EventLoom: @schedule, start_simulation, work, Notice
 const RUN = String[]
-note(s) = push!(RUN, "$(SimEngine.current_time()): $s")
+note(s) = push!(RUN, "$(EventLoom.current_time()): $s")
 
 @event ping(x) begin note("ping $x") end
 @event halt(status) begin
@@ -53,14 +53,14 @@ note(s) = push!(RUN, "$(SimEngine.current_time()): $s")
     stop_simulation(status)
     note("after halt")              # never runs
 end
-@event pass_event() begin SimEngine.succeed() end
+@event pass_event() begin EventLoom.succeed() end
 @process quitter(d, status) begin
     work(d)
     note("quitter stops")
     stop_simulation(status)
     note("after stop")              # never runs
 end
-@process fail_process() begin SimEngine.fail() end
+@process fail_process() begin EventLoom.fail() end
 @process worker(name, d) begin
     note("$name starts")
     work(d)
@@ -86,19 +86,19 @@ end
     note("browsing")
     hold(2.0)
     note("held")
-    SimEngine.wait(1.0)
+    EventLoom.wait(1.0)
     note("waited")
 end
 @process boss(target) begin
     work(2.0)
-    n = SimEngine.interrupt(target)
+    n = EventLoom.interrupt(target)
     note("interrupted, $(n.time) left")
     work(2.0)
-    SimEngine.resume(target, n)
+    EventLoom.resume(target, n)
 end
 
 # Processes for the Variable tests below
-using SimEngine: Variable
+using EventLoom: Variable
 @process stepper(v) begin              # v is 0 for t in [0, 5), 10 for [5, 10)
     work(5.0)
     v.value = 10.0
@@ -114,7 +114,7 @@ end
 
 
 # Processes for the message-passing tests below
-using SimEngine: @send, @accept
+using EventLoom: @send, @accept
 @process adder() begin
     r = @accept c add(x, y) begin
         work(1.0)                       # the body can take time
@@ -142,7 +142,7 @@ end
     note("busy let in")
 end
 @process napper() begin
-    SimEngine.suspend()
+    EventLoom.suspend()
     note("napper wakes")
     @accept c knock()
     note("napper let in")
@@ -171,11 +171,11 @@ end
     @send p hello(who)
 end
 @process selfish() begin
-    @send SimEngine.current_process() knock()
+    @send EventLoom.current_process() knock()
 end
 
 # Processes and events for the Resource tests below
-using SimEngine: Resource, @with_resource, Queue, FifoQueue, LifoQueue
+using EventLoom: Resource, @with_resource, Queue, FifoQueue, LifoQueue
 @process shopper(r, name, d) begin
     @with_resource r begin
         note("$name starts")
@@ -184,15 +184,15 @@ using SimEngine: Resource, @with_resource, Queue, FifoQueue, LifoQueue
     end
 end
 @process holder(r) begin
-    SimEngine.request(r)
+    EventLoom.request(r)
     note("holding")
 end
 @event freeit(r) begin
-    SimEngine.release(r)
+    EventLoom.release(r)
     note("freed by event")
 end
 @event snatch(p, out) begin             # interrupt p, keeping its notice
-    out[] = SimEngine.interrupt(p)
+    out[] = EventLoom.interrupt(p)
     note("snatched")
 end
 @process crasher() begin
@@ -202,24 +202,24 @@ end
 end
 @process overrelease(r, out) begin
     out[] = try
-        SimEngine.release(r)
+        EventLoom.release(r)
         nothing
     catch e
         e
     end
 end
 
-@testset "SimEngine.jl" begin
+@testset "EventLoom.jl" begin
     @testset "Event" begin
         e = Event("manual", () -> 42)
-        @test e isa SimEngine.ActiveElement
+        @test e isa EventLoom.ActiveElement
         @test e.name == "manual"
         @test e.proc() == 42
         @test sprint(show, e) == "Event manual"
     end
 
     @testset "Notice ordering" begin
-        Notice = SimEngine.Notice
+        Notice = EventLoom.Notice
         a = Notice(1.0, tick())
         b = Notice(2.5, tick())
         c = Notice(2.5, nothing)
@@ -228,19 +228,19 @@ end
         @test isless(a, b)
         @test sort([b, a]) == [a, b]
         @test minimum([b, c, a]) === a
-        @test SimEngine.islessorequal(a, b)
-        @test !SimEngine.islessorequal(b, a)
-        @test SimEngine.islessorequal(b, b)
+        @test EventLoom.islessorequal(a, b)
+        @test !EventLoom.islessorequal(b, a)
+        @test EventLoom.islessorequal(b, b)
     end
 
     @testset "Notice ties are first in, first out" begin
-        Notice = SimEngine.Notice
+        Notice = EventLoom.Notice
         b = Notice(2.5, tick())
         c = Notice(2.5, nothing)
         @test c.seq > b.seq                 # insertion numbers increase
         @test b < c && !(c < b)             # equal times: earlier one first
-        @test SimEngine.islessorequal(b, c)
-        @test !SimEngine.islessorequal(c, b)
+        @test EventLoom.islessorequal(b, c)
+        @test !EventLoom.islessorequal(c, b)
 
         # Many notices at the same time come out in insertion order,
         # whatever order they are sorted from.
@@ -261,19 +261,19 @@ end
     end
 
     @testset "the future event list gives notices back in order" begin
-        Notice = SimEngine.Notice
-        heap = SimEngine.EventHeap()
+        Notice = EventLoom.Notice
+        heap = EventLoom.EventHeap()
         # Times with many ties, scheduled in a scrambled order
         times = [Float64(mod(7i, 13) ÷ 2) for i in 1:500]
         all = [Notice(t, nothing) for t in times]
-        foreach(n -> SimEngine.event_schedule(n, heap), all)
-        @test SimEngine.notices(heap) == sort(all)
+        foreach(n -> EventLoom.event_schedule(n, heap), all)
+        @test EventLoom.notices(heap) == sort(all)
         out = Notice[]
-        while (n = SimEngine._pop_live!(heap)) !== nothing
+        while (n = EventLoom._pop_live!(heap)) !== nothing
             push!(out, n)
         end
         @test out == sort(all)                  # by time, ties first in, first out
-        @test SimEngine._pop_live!(heap) === nothing
+        @test EventLoom._pop_live!(heap) === nothing
     end
 
     @testset "an interrupted process's entry is skipped" begin
@@ -287,8 +287,8 @@ end
             @schedule at 0.0 j
             @schedule at 2.0 snatch(j, out)
             @schedule at 3.0 Event("look", () -> (listed[] =
-                map(n -> n.element, SimEngine.notices(
-                    SimEngine.current_simulation().future_event_list))))
+                map(n -> n.element, EventLoom.notices(
+                    EventLoom.current_simulation().future_event_list))))
             start_simulation()
         end
         @test RUN == ["2.0: snatched"]
@@ -303,12 +303,12 @@ end
         @simulation begin
             n = napper()
             @schedule at 0.0 n
-            @schedule at 1.0 Event("rouse", () -> SimEngine.resume(n, Notice(5.0, n)))
+            @schedule at 1.0 Event("rouse", () -> EventLoom.resume(n, Notice(5.0, n)))
             @schedule at 2.0 snatch(n, out)
             @schedule at 3.0 Event("again", () -> begin
                 left[] = out[].time
                 @schedule now n
-                err[] = try SimEngine.interrupt(n) catch e; e end
+                err[] = try EventLoom.interrupt(n) catch e; e end
             end)
             start_simulation()
         end
@@ -319,10 +319,10 @@ end
 
     @testset "names are built when they're read" begin
         e = arrive("Bob", 3)
-        @test getfield(e, :name) isa SimEngine.CallName
+        @test getfield(e, :name) isa EventLoom.CallName
         @test e.name == "arrive(Bob, 3)"
         p = customer("Ann", 2)
-        @test getfield(p, :name) isa SimEngine.CallName
+        @test getfield(p, :name) isa EventLoom.CallName
         @test p.name == "customer(Ann, 2)"
         @test sprint(show, p) == "Process customer(Ann, 2) [created]"
         @test Event("manual", () -> 1).name == "manual"
@@ -369,7 +369,7 @@ end
     @testset "@process creates processes without running them" begin
         p = customer("Bob", 3)
         @test p isa Process
-        @test p isa SimEngine.ActiveElement
+        @test p isa EventLoom.ActiveElement
         @test p.name == "customer(Bob, 3)"
         @test p.state === :created
         @test !istaskstarted(p.task)        # body not run when created
@@ -398,26 +398,26 @@ end
     end
 
     @testset "@simulation runs the body in a new simulation" begin
-        @test SimEngine.current_simulation() === nothing
+        @test EventLoom.current_simulation() === nothing
         sim, task, t = @simulation begin
-            (SimEngine.current_simulation(), current_task(),
-             SimEngine.current_time())
+            (EventLoom.current_simulation(), current_task(),
+             EventLoom.current_time())
         end
         @test sim isa Simulation
         @test sim.control_task === task     # control task is the body's task
         @test t == 0.0
-        @test SimEngine.current_simulation() === nothing  # restored afterwards
+        @test EventLoom.current_simulation() === nothing  # restored afterwards
     end
 
     @testset "@simulation sim uses the given simulation" begin
         mysim = Simulation()
         sim, task = @simulation mysim begin
-            (SimEngine.current_simulation(), current_task())
+            (EventLoom.current_simulation(), current_task())
         end
         @test sim === mysim
         @test mysim.control_task === task   # set when the run starts
         @test task !== current_task()
-        @test SimEngine.current_simulation() === nothing
+        @test EventLoom.current_simulation() === nothing
         # The simulation expression is evaluated in the caller's scope
         @test (@simulation Simulation() begin 42 end) == 42
     end
@@ -427,13 +427,13 @@ end
         inner = Simulation()
         seen = @simulation outer begin
             during = @simulation inner begin
-                SimEngine.current_simulation()
+                EventLoom.current_simulation()
             end
-            (during, SimEngine.current_simulation())
+            (during, EventLoom.current_simulation())
         end
         @test seen[1] === inner
         @test seen[2] === outer             # outer restored after inner
-        @test SimEngine.current_simulation() === nothing
+        @test EventLoom.current_simulation() === nothing
     end
 
     @testset "@simulation rethrows errors and still restores" begin
@@ -447,7 +447,7 @@ end
         end
         @test err isa TaskFailedException
         @test err.task.exception == ErrorException("boom")
-        @test SimEngine.current_simulation() === nothing
+        @test EventLoom.current_simulation() === nothing
     end
 
     @testset "process tracing uses @printf" begin
@@ -455,9 +455,9 @@ end
             redirect_stdout(io) do
                 @simulation begin
                     p = idle()
-                    SimEngine.process_state!(p, :active)   # trace off
-                    SimEngine.current_trace!(true)
-                    SimEngine.process_state!(p, :working)  # trace on
+                    EventLoom.process_state!(p, :active)   # trace off
+                    EventLoom.current_trace!(true)
+                    EventLoom.process_state!(p, :working)  # trace on
                 end
             end
             close(io)
@@ -548,8 +548,8 @@ end
     end
 
     @testset "greet prints the versions" begin
-        banner = sprint(SimEngine.greet)
-        @test occursin("SimEngine.jl version $(pkgversion(SimEngine))", banner)
+        banner = sprint(EventLoom.greet)
+        @test occursin("EventLoom.jl version $(pkgversion(EventLoom))", banner)
         @test occursin("Julia version $VERSION", banner)
     end
 
@@ -571,7 +571,7 @@ end
         list = @simulation begin
             @schedule now make()
             @schedule immediate make()
-            copy(SimEngine.current_simulation().now_event_list)
+            copy(EventLoom.current_simulation().now_event_list)
         end
         @test count[] == 2
         @test length(list) == 2
@@ -591,7 +591,7 @@ end
                                     "within a process")
     end
 
-    @testset "hold and SimEngine.wait pass time like work" begin
+    @testset "hold and EventLoom.wait pass time like work" begin
         empty!(RUN)
         @simulation begin
             @schedule at 1.0 browser()
@@ -637,7 +637,7 @@ end
         listed = @simulation begin
             j = longjob()
             @schedule at 0.0 j
-            on_list = j.scheduled_in === SimEngine.current_simulation()
+            on_list = j.scheduled_in === EventLoom.current_simulation()
             elsewhere = @simulation begin                  # a nested simulation
                 attempt(() -> @schedule at 0.0 j) === nothing
             end
@@ -652,7 +652,7 @@ end
                 q = idle()
                 @schedule at 0.0 q
                 start_simulation()
-                push!(SimEngine.current_simulation().now_event_list, q.notice)
+                push!(EventLoom.current_simulation().now_event_list, q.notice)
                 start_simulation()
             end
             nothing
@@ -666,7 +666,7 @@ end
     @testset "interrupting a process that isn't waiting explains the error" begin
         err = @simulation begin
             try
-                SimEngine.interrupt(sleeper())
+                EventLoom.interrupt(sleeper())
             catch e
                 e
             end
@@ -681,9 +681,9 @@ end
         n1 = Notice(0.0, ping(1))
         n2 = Notice(0.0, ping(2))
         own_list = @simulation begin        # the current simulation is at 0
-            SimEngine.schedule_now(other, n1)
-            SimEngine.schedule_immediate(other, n2)
-            copy(SimEngine.current_simulation().now_event_list)
+            EventLoom.schedule_now(other, n1)
+            EventLoom.schedule_immediate(other, n2)
+            copy(EventLoom.current_simulation().now_event_list)
         end
         @test n1.time == 7.0
         @test n2.time == 7.0
@@ -747,44 +747,44 @@ end
     end
 
     @testset "variance is never negative" begin
-        st = SimEngine.TalliedStats{Float64}(0.1)
-        SimEngine.update!(st, 0.1)
-        SimEngine.update!(st, 0.1)           # rounds to a negative variance
-        @test SimEngine.variance(st) == 0.0
-        @test SimEngine.stddev(st) == 0.0
-        t = SimEngine.TalliedStats{Float64}(1.0)
-        foreach(x -> SimEngine.update!(t, x), (2.0, 3.0, 4.0))
-        @test SimEngine.variance(t) == 1.25
-        @test isnan(SimEngine.variance(SimEngine.TalliedStats{Float64}()))
+        st = EventLoom.TalliedStats{Float64}(0.1)
+        EventLoom.update!(st, 0.1)
+        EventLoom.update!(st, 0.1)           # rounds to a negative variance
+        @test EventLoom.variance(st) == 0.0
+        @test EventLoom.stddev(st) == 0.0
+        t = EventLoom.TalliedStats{Float64}(1.0)
+        foreach(x -> EventLoom.update!(t, x), (2.0, 3.0, 4.0))
+        @test EventLoom.variance(t) == 1.25
+        @test isnan(EventLoom.variance(EventLoom.TalliedStats{Float64}()))
     end
 
     @testset "statistics stay accurate for large values" begin
         # Sums of values and of squares gave a variance of 0.0 here
-        big = SimEngine.TalliedStats{Float64}()
-        foreach(x -> SimEngine.update!(big, x), (1e9 + 1, 1e9 + 2, 1e9 + 3))
+        big = EventLoom.TalliedStats{Float64}()
+        foreach(x -> EventLoom.update!(big, x), (1e9 + 1, 1e9 + 2, 1e9 + 3))
         @test big.mean == 1e9 + 2
         @test big.variance ≈ 2 / 3
         @test big.sum == 3e9 + 6
 
         # Integers are converted first, so squaring them can't overflow
-        ints = SimEngine.TalliedStats{Int}()
-        foreach(x -> SimEngine.update!(ints, x), (4_000_000_000, 4_000_000_002))
+        ints = EventLoom.TalliedStats{Int}()
+        foreach(x -> EventLoom.update!(ints, x), (4_000_000_000, 4_000_000_002))
         @test ints.mean == 4_000_000_001
         @test ints.variance == 1.0
 
         # Time-weighted: 1e9 for 3 time units, 1e9 + 4 for 1
-        acc = SimEngine.AccumulatedStats{Float64}(1e9)
-        SimEngine.update!(acc, 1e9, 3.0)
-        SimEngine.update!(acc, 1e9 + 4, 1.0)
+        acc = EventLoom.AccumulatedStats{Float64}(1e9)
+        EventLoom.update!(acc, 1e9, 3.0)
+        EventLoom.update!(acc, 1e9 + 4, 1.0)
         @test acc.n == 4.0
         @test acc.mean == 1e9 + 1
         @test acc.variance ≈ 3.0                 # (3*1 + 1*9) / 4
         @test acc.sum == 4e9 + 4
 
         # A zero weight changes nothing but min and max
-        SimEngine.update!(acc, 5.0, 0.0)
+        EventLoom.update!(acc, 5.0, 0.0)
         @test (acc.n, acc.mean, acc.min) == (4.0, 1e9 + 1, 5.0)
-        @test isnan(SimEngine.AccumulatedStats{Float64}().mean)
+        @test isnan(EventLoom.AccumulatedStats{Float64}().mean)
     end
 
     @testset "Resource serves processes in arrival order" begin
@@ -847,7 +847,7 @@ end
                 @schedule at 0.0 shopper(r, "x", 1.0)
                 @schedule at stop ping(stop)
                 start_simulation()
-                SimEngine.current_simulation()
+                EventLoom.current_simulation()
             end
         end
         @test all(sim -> r in sim.resources, sims)
@@ -870,15 +870,15 @@ end
         @test_throws ArgumentError plot_history(r.wait)
         u = Resource(; history = false)
         @test (u.name, u.allocated.history) == ("resource", nothing)
-        @test Resource(2).allocated.history isa SimEngine.History  # the default
+        @test Resource(2).allocated.history isa EventLoom.History  # the default
     end
 
     @testset "a process allocates its queue and store only when used" begin
         p = idle()
         @test (getfield(p, :queue), getfield(p, :acceptors),
                getfield(p, :storage)) == (nothing, nothing, nothing)
-        SimEngine.process_store!(p, :k, 1)
-        @test SimEngine.process_store(p, :k) == 1
+        EventLoom.process_store!(p, :k, 1)
+        @test EventLoom.process_store(p, :k) == 1
         @test p.queue isa Vector && isempty(p.queue)   # created when read
         @test p.queue === p.queue
     end
@@ -897,7 +897,7 @@ end
             @schedule at 2.0 snatch(b, out)
             @schedule at 3.0 Event("look", () -> (out[] = (out[], b.state,
                                                           r.queue_length.value)))
-            @schedule at 4.0 Event("back", () -> SimEngine.resume(b, out[][1]))
+            @schedule at 4.0 Event("back", () -> EventLoom.resume(b, out[][1]))
             start_simulation()
             out[][2:3]
         end
@@ -923,7 +923,7 @@ end
     @testset "resume needs the process's own notice" begin
         err = @simulation begin
             try
-                SimEngine.resume(sleeper(), Notice(0.0, sleeper()))
+                EventLoom.resume(sleeper(), Notice(0.0, sleeper()))
             catch e
                 e
             end
@@ -954,7 +954,7 @@ end
         @test printed == ""                     # reported, not printed
         @test err isa TaskFailedException
         pe = err.task.exception
-        @test pe isa SimEngine.ProcessError
+        @test pe isa EventLoom.ProcessError
         @test (pe.process.name, pe.time) == ("crasher()", 2.0)
         @test pe.exception == ErrorException("boom")
         @test pe.process.state === :terminated
@@ -964,11 +964,11 @@ end
     end
 
     @testset "outside a simulation, the error says so" begin
-        @test SimEngine.current_simulation() === nothing
+        @test EventLoom.current_simulation() === nothing
         err = try current_time() catch e; e end
         @test err == ErrorException("no simulation is running: run this " *
                                     "within @simulation")
-        @test isconst(SimEngine, :CURRENT_SIMULATION)
+        @test isconst(EventLoom, :CURRENT_SIMULATION)
     end
 
     @testset "Resource refuses to release more than allocated" begin
@@ -998,7 +998,7 @@ end
     @testset "request outside a process explains the error" begin
         err = @simulation begin
             try
-                SimEngine.request(Resource(1))
+                EventLoom.request(Resource(1))
             catch e
                 e
             end
@@ -1008,22 +1008,22 @@ end
 
     @testset "queues keep their count right" begin
         q = Queue{Int}()
-        SimEngine.enqueue!(q, 1)
-        SimEngine.add!(q, 2)                 # add! counts too
+        EventLoom.enqueue!(q, 1)
+        EventLoom.add!(q, 2)                 # add! counts too
         @test (length(q), q.n.value) == (2, 2)
-        @test SimEngine.dequeue!(q) == 1     # first in, first out
-        @test_throws ArgumentError SimEngine.remove!(q, 99)
+        @test EventLoom.dequeue!(q) == 1     # first in, first out
+        @test_throws ArgumentError EventLoom.remove!(q, 99)
         @test (length(q), q.n.value) == (1, 1)   # unchanged by the error
-        SimEngine.remove!(q, 2)
+        EventLoom.remove!(q, 2)
         @test (length(q), q.n.value) == (0, 0)
-        @test_throws ArgumentError SimEngine.dequeue!(q)
+        @test_throws ArgumentError EventLoom.dequeue!(q)
         @test q.n.value == 0                 # not -1
         s = LifoQueue{Int}()
-        SimEngine.enqueue!(s, 1)
-        SimEngine.enqueue!(s, 2)
-        @test SimEngine.dequeue!(s) == 2     # last in, first out
-        SimEngine.dequeue!(s)
-        @test_throws ArgumentError SimEngine.dequeue!(s)
+        EventLoom.enqueue!(s, 1)
+        EventLoom.enqueue!(s, 2)
+        @test EventLoom.dequeue!(s) == 2     # last in, first out
+        EventLoom.dequeue!(s)
+        @test_throws ArgumentError EventLoom.dequeue!(s)
         @test s.n.value == 0
     end
 
@@ -1038,14 +1038,14 @@ end
         q = Queue{Int}()
         s = LifoQueue{Int}()
         for x in 1:3
-            @test SimEngine.enqueue!(q, x) === q
-            @test SimEngine.enqueue!(s, x) === s
+            @test EventLoom.enqueue!(q, x) === q
+            @test EventLoom.enqueue!(s, x) === s
         end
         @test (first(q), last(q)) == (1, 3)
         @test (first(s), last(s)) == (3, 1)
-        @test first(q) == SimEngine.dequeue!(q)
-        @test first(s) == SimEngine.dequeue!(s)
-        SimEngine.remove!(s, 1)                  # from anywhere in a LIFO too
+        @test first(q) == EventLoom.dequeue!(q)
+        @test first(s) == EventLoom.dequeue!(s)
+        EventLoom.remove!(s, 1)                  # from anywhere in a LIFO too
         @test (collect(s.data), s.n.value) == ([2], 1)
     end
 
@@ -1060,7 +1060,7 @@ end
     @testset "queue constructors and FifoQueue" begin
         @test Queue() isa Queue{Any}
         @test LifoQueue() isa LifoQueue{Any}
-        @test isconst(SimEngine, :FifoQueue)
+        @test isconst(EventLoom, :FifoQueue)
         @test FifoQueue === Queue
         @test FifoQueue{Int}() isa Queue{Int}
     end
@@ -1076,27 +1076,27 @@ end
             "Variable", "increment!", "decrement!", "print_stats",
             "plot_history",
             "greet", "seed"]))
-        exported = Set(filter(!=(:SimEngine), names(SimEngine)))
+        exported = Set(filter(!=(:EventLoom), names(EventLoom)))
         @test exported == expected
 
-        # A fresh module that uses SimEngine (and, implicitly, Base) sees every
+        # A fresh module that uses EventLoom (and, implicitly, Base) sees every
         # exported name unambiguously, and Base's wait and schedule unchanged
         m = Module(:ExportCheck)
-        Core.eval(m, :(using SimEngine))
+        Core.eval(m, :(using EventLoom))
         for name in expected
-            @test Core.eval(m, name) === getfield(SimEngine, name)
+            @test Core.eval(m, name) === getfield(EventLoom, name)
         end
         @test Core.eval(m, :wait) === Base.wait
         @test Core.eval(m, :schedule) === Base.schedule
-        # SimEngine.wait is its own function: Base's wait gets no new methods
-        @test SimEngine.wait !== Base.wait
-        @test all(meth -> meth.module !== SimEngine, methods(Base.wait))
+        # EventLoom.wait is its own function: Base's wait gets no new methods
+        @test EventLoom.wait !== Base.wait
+        @test all(meth -> meth.module !== EventLoom, methods(Base.wait))
         @test !isdefined(m, :mean)           # left to Statistics.jl
     end
 
     @testset "plot_history without Plots explains how to enable it" begin
         # Plots is loaded only at the end of this file
-        @test Base.get_extension(SimEngine, :SimEnginePlotsExt) === nothing
+        @test Base.get_extension(EventLoom, :EventLoomPlotsExt) === nothing
         v = Variable(1.0; history = true)
         err = try
             plot_history(v)
@@ -1204,7 +1204,7 @@ end
             @schedule at 0.0 knocker(d, 2.0)
             @schedule at 1.0 snatch(d, note_)
             @schedule at 2.5 Event("look", () -> (state[] = (d.state, note_[].time)))
-            @schedule at 3.0 Event("back", () -> SimEngine.resume(d, note_[]))
+            @schedule at 3.0 Event("back", () -> EventLoom.resume(d, note_[]))
             start_simulation()
         end
         @test state[] == (:interrupted, 0.0)
@@ -1225,7 +1225,7 @@ end
             @schedule at 0.0 knocker(i, 1.0)
             start_simulation()
         end)
-        @test pe isa SimEngine.ProcessError
+        @test pe isa EventLoom.ProcessError
         @test pe.exception isa ArgumentError
         @test occursin("has terminated, so it can't accept knock", pe.exception.msg)
         # To itself
@@ -1309,7 +1309,7 @@ end
                 push!(errs, attempt(() -> @schedule immediate b))
                 push!(errs, attempt(() -> @schedule at 3.0 b))
                 push!(errs, attempt(() -> @schedule in 1.0 b))
-                push!(errs, attempt(() -> SimEngine.resume(b, b.notice)))
+                push!(errs, attempt(() -> EventLoom.resume(b, b.notice)))
             end)
             start_simulation()
         end
@@ -1349,9 +1349,9 @@ end
             @schedule at 0.0 p
             @schedule at 0.0 n
             @schedule at 1.0 Event("resume", () -> begin
-                a = try SimEngine.resume(p, p.notice) catch e; e end
+                a = try EventLoom.resume(p, p.notice) catch e; e end
                 bad = Notice(-1.0, n)
-                b = try SimEngine.resume(n, bad) catch e; e end
+                b = try EventLoom.resume(n, bad) catch e; e end
                 out[] = (a, p.state, b, n.state, bad.time)
             end)
             start_simulation()
@@ -1377,7 +1377,7 @@ ENV["GKSwstype"] = "100"
 using Plots
 
 @testset "plot_history with Plots" begin
-    @test Base.get_extension(SimEngine, :SimEnginePlotsExt) !== nothing
+    @test Base.get_extension(EventLoom, :EventLoomPlotsExt) !== nothing
     mktempdir() do dir
         acc = Variable(0.0; history = true)  # accumulated: a step plot
         @simulation begin

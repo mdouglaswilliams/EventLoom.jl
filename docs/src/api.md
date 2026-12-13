@@ -1,9 +1,9 @@
 # API reference
 
-Everything on this page is exported by `using SimEngine`.
+Everything on this page is exported by `using EventLoom`.
 
 ```@meta
-CurrentModule = SimEngine
+CurrentModule = EventLoom
 ```
 
 ## Modeling

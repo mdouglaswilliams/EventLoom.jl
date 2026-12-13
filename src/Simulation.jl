@@ -1,9 +1,9 @@
-#  ____  _           _____             _               _ _   |  Julia Simulation Engine
-# / ___|(_)_ __ ___ | ____|_ __   __ _(_)_ __   ___   (_) |  |
-# \___ \| | '_ ` _ \|  _| | '_ \ / _` | | '_ \ / _ \  | | |  |  M. Douglas Williams
-#  ___) | | | | | | | |___| | | | (_| | | | | |  __/_ | | |  |  and other contributors
-# |____/|_|_| |_| |_|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|  |
-#                                |___/              |__/     |
+#  _____                 _   _                             _ _   |  Events and processes
+# | ____|_   _____ _ __ | |_| |    ___   ___  _ __ ___    (_) |  |  woven together
+# |  _| \ \ / / _ \ '_ \| __| |   / _ \ / _ \| '_ ` _ \   | | |  |
+# | |___ \ V /  __/ | | | |_| |__| (_) | (_) | | | | | |_ | | |  |  M. Douglas Williams
+# |_____| \_/ \___|_| |_|\__|_____\___/ \___/|_| |_| |_(_)/ |_|  |  and other contributors
+#                                                       |__/     |
 #
 # A discrete-event simulation engine and language in Julia.
 #
@@ -83,7 +83,7 @@ end
 const CURRENT_SIMULATION = Ref{Union{Simulation, Nothing}}(nothing)
 
 """
-    SimEngine.current_simulation()
+    EventLoom.current_simulation()
 
 Return the current simulation: the one whose [`@simulation`](@ref) body is
 running, or `nothing` outside one.

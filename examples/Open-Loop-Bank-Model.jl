@@ -1,6 +1,6 @@
 # # Open-Loop Bank Model
 #
-# A SimEngine.jl example of an **open-loop**, Monte Carlo simulation. It asks
+# An EventLoom.jl example of an **open-loop**, Monte Carlo simulation. It asks
 # how many tellers a bank would need for **no customer ever to wait**. The
 # tellers are an unlimited `Resource`, so every customer is served on arrival,
 # and the number of tellers busy at once shows how many were needed. The model
@@ -76,13 +76,13 @@
 # The 10,000 runs take around 20 seconds. For a quicker look, lower the first
 # number in the last line of the file.
 
-using SimEngine
-using Plots         # enables SimEngine's plot_history
+using EventLoom
+using Plots         # enables EventLoom's plot_history
 
 using Distributions: Exponential, Uniform
 using Random
 
-SimEngine.greet()
+EventLoom.greet()
 
 const MEAN_INTERARRIVAL_TIME = 4.0
 const MIN_SERVICE_TIME = 2.0
@@ -118,7 +118,7 @@ end
 "Run the simulation n1 times, each with n2 customers."
 function run_simulation(n1::Integer, n2::Integer)
     @assert n1 > 0 && n2 > 0
-    println("SimEngine Open Loop Processing Example")
+    println("EventLoom Open Loop Processing Example")
     println("Number of runs = $n1, number of customers = $n2")
     println("Single Queue Teller Bank Model")
     @simulation begin

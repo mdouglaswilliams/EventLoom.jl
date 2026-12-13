@@ -1,5 +1,5 @@
-name = "SimEngine"
-uuid = "9681f46a-d817-493a-985d-eacc0f5ae092"
+name = "EventLoom"
+uuid = "c6d6b537-03fe-48ad-a0a6-78d7d5c1ec97"
 version = "0.1.0"
 authors = ["M. Douglas Williams and other contributors"]
 
@@ -11,7 +11,7 @@ Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 
 [extensions]
-SimEnginePlotsExt = "Plots"
+EventLoomPlotsExt = "Plots"
 
 [compat]
 MacroTools = "0.5"

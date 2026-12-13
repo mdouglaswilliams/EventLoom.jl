@@ -11,7 +11,7 @@ reads better when the process is waiting rather than working, such as a
 customer browsing. Here two jobs work at the same time:
 
 ```@example processes
-using SimEngine
+using EventLoom
 
 @process job(name, d) begin
     println(current_time(), ": ", name, " starts")
@@ -142,8 +142,8 @@ Scheduling a process that is working, has finished, or is waiting for a
 
 ## Messages between processes
 
-Processes can send each other messages with [`SimEngine.@send`](@ref) and
-[`SimEngine.@accept`](@ref). These macros aren't exported, and may still
+Processes can send each other messages with [`EventLoom.@send`](@ref) and
+[`EventLoom.@accept`](@ref). These macros aren't exported, and may still
 change, so import them by name.
 
 The two processes meet: the sender waits until the other process accepts the
@@ -153,7 +153,7 @@ to the sender as the value of `@send`. Here a clerk takes 1 time unit to answer
 each question:
 
 ```@example processes
-using SimEngine: @send, @accept
+using EventLoom: @send, @accept
 
 @process clerk(n) begin
     for _ in 1:n
@@ -195,7 +195,7 @@ ten processes.
 ## Errors in a process
 
 If an error escapes a process, the process ends and the simulation stops.
-[`start_simulation`](@ref) throws a [`SimEngine.ProcessError`](@ref SimEngine.ProcessError)
+[`start_simulation`](@ref) throws a [`EventLoom.ProcessError`](@ref EventLoom.ProcessError)
 that names the process and the time, and wraps the original error and its
 backtrace:
 

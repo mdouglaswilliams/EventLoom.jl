@@ -1,9 +1,9 @@
-#  ____  _           _____             _               _ _   |  Julia Simulation Engine
-# / ___|(_)_ __ ___ | ____|_ __   __ _(_)_ __   ___   (_) |  |
-# \___ \| | '_ ` _ \|  _| | '_ \ / _` | | '_ \ / _ \  | | |  |  M. Douglas Williams
-#  ___) | | | | | | | |___| | | | (_| | | | | |  __/_ | | |  |  and other contributors
-# |____/|_|_| |_| |_|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|  |
-#                                |___/              |__/     |
+#  _____                 _   _                             _ _   |  Events and processes
+# | ____|_   _____ _ __ | |_| |    ___   ___  _ __ ___    (_) |  |  woven together
+# |  _| \ \ / / _ \ '_ \| __| |   / _ \ / _ \| '_ ` _ \   | | |  |
+# | |___ \ V /  __/ | | | |_| |__| (_) | (_) | | | | | |_ | | |  |  M. Douglas Williams
+# |_____| \_/ \___|_| |_|\__|_____\___/ \___/|_| |_| |_(_)/ |_|  |  and other contributors
+#                                                       |__/     |
 #
 # A discrete-event simulation engine and language in Julia.
 #
@@ -222,7 +222,7 @@ end
 # Simulation control routines
 
 "Let `delay` time units pass in the current process: the shared part of
-[`work`](@ref), [`hold`](@ref) and `SimEngine.wait`."
+[`work`](@ref), [`hold`](@ref) and `EventLoom.wait`."
 function wait_or_work(delay::Real)
     if isnothing(current_process())
         error("work, hold and wait must be called within a process")
@@ -258,7 +258,7 @@ comes from Simula, where `hold` lets simulated time pass in a process.
 hold(delay::Real) = wait_or_work(delay)
 
 """
-    SimEngine.wait(delay::Real)
+    EventLoom.wait(delay::Real)
 
 Another name for [`hold`](@ref). It isn't exported, because `Base` exports a
 different `wait`; extending that one would change it for every package.
@@ -429,7 +429,7 @@ Interrupt the execution of a waiting process and return its notice, to pass to
   again: it takes a free unit or joins the back of the queue. Its wait, from
   its first request, is recorded once it gets a unit. A process that is never
   resumed has simply left the queue, for example a customer who gives up.
-- A process waiting in `SimEngine.@accept` for a message stops waiting, and
+- A process waiting in `EventLoom.@accept` for a message stops waiting, and
   the notice's `time` is 0. Resumed, it waits again, and takes at once a
   message that arrived meanwhile. Messages sent to it while it is interrupted
   stay in its queue.
