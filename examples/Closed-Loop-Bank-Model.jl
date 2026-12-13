@@ -1,6 +1,6 @@
 # # Closed-Loop Bank Model
 #
-# A SimEngine.jl example of a **closed-loop**, Monte Carlo simulation. It asks
+# An EventLoom.jl example of a **closed-loop**, Monte Carlo simulation. It asks
 # how long customers wait, on average, in a bank with **two tellers** and a
 # **single queue**. The model is closed-loop because the tellers feed back on
 # the customers: when both are busy, the next customer has to wait, which
@@ -78,13 +78,13 @@
 # The 10,000 runs take around 20 seconds. For a quicker look, lower the first
 # number in the last line of the file.
 
-using SimEngine
-using Plots         # enables SimEngine's plot_history
+using EventLoom
+using Plots         # enables EventLoom's plot_history
 
 using Distributions: Exponential, Uniform
 using Random
 
-SimEngine.greet()
+EventLoom.greet()
 
 const N_TELLERS = 2
 const MEAN_INTERARRIVAL_TIME = 4.0
@@ -116,7 +116,7 @@ end
 
 "Run the simulation n1 times, each with n2 customers."
 function run_simulation(n1::Integer, n2::Integer)
-    println("SimEngine Closed Loop Processing Example")
+    println("EventLoom Closed Loop Processing Example")
     println("Number of runs = $n1, number of customers = $n2")
     println("Single Queue, $N_TELLERS Teller Bank Model")
     @simulation begin

@@ -1,26 +1,28 @@
-# SimEngine.jl
+# EventLoom.jl
 
-[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/SimEngine.jl/dev/)
-[![CI](https://github.com/mdouglaswilliams/SimEngine.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/mdouglaswilliams/SimEngine.jl/actions/workflows/CI.yml)
-[![Documentation](https://github.com/mdouglaswilliams/SimEngine.jl/actions/workflows/Documentation.yml/badge.svg)](https://github.com/mdouglaswilliams/SimEngine.jl/actions/workflows/Documentation.yml)
+*Events and processes woven together*
+
+[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/EventLoom.jl/dev/)
+[![CI](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/CI.yml)
+[![Documentation](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/Documentation.yml/badge.svg)](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/Documentation.yml)
 [![Julia 1.10+](https://img.shields.io/badge/julia-1.10%2B-9558B2.svg)](https://julialang.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.md)
 
-SimEngine is a Julia package for discrete-event simulation. You build a model
+EventLoom is a Julia package for discrete-event simulation. You build a model
 from **events**, which happen at an instant, and **processes**, which run over
 time and are written as ordinary sequential code. You schedule them on a
 simulated clock, and **resources** and **variables** collect statistics such
 as queue lengths and waiting times as the simulation runs.
 
-SimEngine is in early development. The API may change, and the package isn't
+EventLoom is in early development. The API may change, and the package isn't
 in the Julia General registry yet.
 
-The [documentation](https://mdouglaswilliams.github.io/SimEngine.jl/dev/) has a
+The [documentation](https://mdouglaswilliams.github.io/EventLoom.jl/dev/) has a
 full manual and an API reference. Its
-[Background](https://mdouglaswilliams.github.io/SimEngine.jl/dev/background/)
+[Background](https://mdouglaswilliams.github.io/EventLoom.jl/dev/background/)
 page introduces modeling and simulation and the event-, activity- and
 process-based approaches to discrete-event simulation. It works through a
-small bank by hand, and then gets the same numbers with SimEngine. This README
+small bank by hand, and then gets the same numbers with EventLoom. This README
 is a shorter tour.
 
 ## Contents
@@ -42,7 +44,7 @@ is a shorter tour.
 
 ## Why Julia
 
-Julia suits SimEngine because a discrete-event engine needs two things that
+Julia suits EventLoom because a discrete-event engine needs two things that
 usually pull against each other: code that is easy to write and read, and a run
 loop fast enough for millions of events. Julia gives both. Models read almost
 like pseudocode, and the JIT compiler turns them into native code that runs
@@ -60,10 +62,10 @@ code.
   rewrite hot paths in C or C++, and type-stable code keeps dispatch overhead
   low.
 - **Coroutines built in:** Julia's tasks let a process suspend in the middle of
-  a function and resume later. That's what lets SimEngine offer process-based
+  a function and resume later. That's what lets EventLoom offer process-based
   modeling without threads or callback chains.
 - **Macros for a modeling language:** `@event`, `@process`, `@schedule` and
-  `@simulation` give SimEngine a compact modeling syntax that still compiles to
+  `@simulation` give EventLoom a compact modeling syntax that still compiles to
   plain Julia, so errors and stack traces point at the user's own code.
 - **Multiple dispatch:** Generic functions such as `request`, `release` and
   `plot_history` can be extended for new types without changing the engine.
@@ -83,18 +85,22 @@ code.
 
 ## Installation
 
-SimEngine needs Julia 1.10 or later. Install it from GitHub in the package
+EventLoom needs Julia 1.10 or later. Install it from GitHub in the package
 REPL, which you open by typing `]`:
 
 ```julia
-pkg> add https://github.com/mdouglaswilliams/SimEngine.jl
+pkg> add https://github.com/mdouglaswilliams/EventLoom.jl
 ```
 
-To check it, load it and print its banner, which shows the SimEngine and Julia
+The package was called SimEngine until December 2026. If you installed it
+under that name, remove it first with `pkg> rm SimEngine`, and change
+`using SimEngine` to `using EventLoom` in your models.
+
+To check it, load it and print its banner, which shows the EventLoom and Julia
 versions:
 
 ```julia
-using SimEngine
+using EventLoom
 greet()
 ```
 
@@ -104,7 +110,7 @@ An event is a function defined with `@event`. Calling it creates the event
 without running it, and `@schedule` sets the time it runs:
 
 ```julia
-using SimEngine
+using EventLoom
 
 @event arrive(name) begin
     println(current_time(), ": ", name, " arrives")
@@ -322,7 +328,7 @@ in_bank.stats.mean                    # 5 visitor-time-units over 4 time units
 
 `plot_history(v)` plots a variable's history. Time-weighted values are shown
 as a step plot over time, and tallied values as a histogram. Plotting comes
-from a package extension, so SimEngine doesn't depend on Plots.jl. Load Plots
+from a package extension, so EventLoom doesn't depend on Plots.jl. Load Plots
 to turn it on:
 
 ```julia
@@ -386,7 +392,7 @@ end
 2.5: out of time
 ```
 
-Here `status` is `false`. `SimEngine.succeed()` and `SimEngine.fail()` are
+Here `status` is `false`. `EventLoom.succeed()` and `EventLoom.fail()` are
 short for `stop_simulation(true)` and `stop_simulation(false)`. A process that
 stops the simulation ends there.
 
@@ -463,17 +469,17 @@ end
 | Information | `greet` |
 | Random numbers | `seed` |
 
-Everything else is reachable as `SimEngine.name`, but may change without
+Everything else is reachable as `EventLoom.name`, but may change without
 notice. That includes:
 
-- the FIFO and LIFO queues, `SimEngine.Queue` and `SimEngine.LifoQueue`. They
+- the FIFO and LIFO queues, `EventLoom.Queue` and `EventLoom.LifoQueue`. They
   aren't exported because their names clash with DataStructures.jl.
-- `SimEngine.succeed` and `SimEngine.fail`.
-- `SimEngine.current_process` and the process store, which lets a process keep
+- `EventLoom.succeed` and `EventLoom.fail`.
+- `EventLoom.current_process` and the process store, which lets a process keep
   its own data. The harbor example uses both.
-- message passing between processes, `SimEngine.@send` and
-  `SimEngine.@accept`. The
-  [manual](https://mdouglaswilliams.github.io/SimEngine.jl/dev/manual/processes/#Messages-between-processes)
+- message passing between processes, `EventLoom.@send` and
+  `EventLoom.@accept`. The
+  [manual](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/processes/#Messages-between-processes)
   explains them, and
   [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) is an example.
 
@@ -491,8 +497,8 @@ notice. That includes:
 
 The first three bank models follow the event-based and process-based
 approaches, and a mix of the two, described in the
-[Background](https://mdouglaswilliams.github.io/SimEngine.jl/dev/background/#Approaches-to-discrete-event-simulation)
-page. SimEngine doesn't support the activity-based approach yet. The open-loop
+[Background](https://mdouglaswilliams.github.io/EventLoom.jl/dev/background/#Approaches-to-discrete-event-simulation)
+page. EventLoom doesn't support the activity-based approach yet. The open-loop
 and closed-loop models each take around 20 seconds.
 
 Each example is seeded, so it gives the same results every run. The examples
@@ -545,11 +551,11 @@ only:
 julia --project=. benchmark/event_list.jl
 ```
 
-Julia loads a package once per session, so changes to SimEngine's source don't
+Julia loads a package once per session, so changes to EventLoom's source don't
 show up in a session that has already loaded it. Load
 [Revise.jl](https://github.com/timholy/Revise.jl) first, with `using Revise`,
 to pick up changes as you make them. Otherwise, restart Julia.
 
 ## License
 
-SimEngine is released under the MIT License. See [LICENSE.md](LICENSE.md).
+EventLoom is released under the MIT License. See [LICENSE.md](LICENSE.md).

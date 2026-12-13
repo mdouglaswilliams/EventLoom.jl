@@ -1,6 +1,6 @@
 # # Mixed Event- and Process-Based Bank Model
 #
-# A SimEngine.jl example of a bank with **two tellers** and a **single queue**,
+# An EventLoom.jl example of a bank with **two tellers** and a **single queue**,
 # built from both events and processes. Arrivals take no time, so they are
 # events. Customers wait and are served over time, so they are processes, and
 # the tellers are a `Resource`. It is the same bank as
@@ -52,13 +52,13 @@
 # include("examples/Mixed-Bank-Model.jl")
 # ```
 
-using SimEngine
-using Plots         # enables SimEngine's plot_history
+using EventLoom
+using Plots         # enables EventLoom's plot_history
 
 using Distributions: Exponential, Uniform
 using Random
 
-SimEngine.greet()
+EventLoom.greet()
 
 const N_TELLERS = 2
 const MEAN_INTERARRIVAL_TIME = 4.0
@@ -90,7 +90,7 @@ end
 function run_simulation(n::Integer)
     @assert n > 0
     Random.seed!(SEED)
-    println("SimEngine.jl Mixed Event- and Process-Based Discrete-Event Simulation Example")
+    println("EventLoom.jl Mixed Event- and Process-Based Discrete-Event Simulation Example")
     println("$N_TELLERS-Teller, Single-Queue Bank Model")
     println("  Inter-arrival time = Exponential($MEAN_INTERARRIVAL_TIME)")
     println("  Service time = Uniform($MIN_SERVICE_TIME, $MAX_SERVICE_TIME)")

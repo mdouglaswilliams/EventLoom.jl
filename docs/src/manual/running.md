@@ -8,7 +8,7 @@ model does, from scheduling to reading [`current_time`](@ref), happens inside
 one:
 
 ```@example running
-using SimEngine
+using EventLoom
 
 @event hello() begin
     println(current_time(), ": hello")
@@ -36,7 +36,7 @@ nothing is left or the simulation is stopped. It can be called again in the
 same simulation, after scheduling more, to carry on from where the clock is.
 
 An error in an event or a process stops the run and is rethrown; an error in
-a process comes as a [`SimEngine.ProcessError`](@ref SimEngine.ProcessError) that names
+a process comes as a [`EventLoom.ProcessError`](@ref EventLoom.ProcessError) that names
 the process (see [Errors in a process](processes.md#Errors-in-a-process)).
 Calling `current_time` and the like outside a simulation throws an error that
 says so.
@@ -71,7 +71,7 @@ nothing # hide
 status
 ```
 
-[`SimEngine.succeed`](@ref) and [`SimEngine.fail`](@ref) are short for
+[`EventLoom.succeed`](@ref) and [`EventLoom.fail`](@ref) are short for
 `stop_simulation(true)` and `stop_simulation(false)`. A process that stops the
 simulation ends there.
 
@@ -100,7 +100,7 @@ Tracing can produce a lot of output, so it's off by default.
 
 ## Repeatable runs
 
-SimEngine uses no random numbers itself, so a model gives the same results
+EventLoom uses no random numbers itself, so a model gives the same results
 every run if it seeds the random number generator first, with
 `Random.seed!(n)`. Things scheduled for the same time always run in the order
 they were scheduled.

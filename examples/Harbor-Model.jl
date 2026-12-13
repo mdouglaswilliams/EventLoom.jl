@@ -1,6 +1,6 @@
 # # Harbor Model
 #
-# A SimEngine.jl example of a harbor where ships arrive to be unloaded at a
+# An EventLoom.jl example of a harbor where ships arrive to be unloaded at a
 # dock with **room for two ships** and **two cranes**. A ship alone at the
 # dock uses both cranes and unloads twice as fast. When a second ship docks,
 # they share the cranes, one each. Ships that find the dock full wait in a
@@ -70,17 +70,17 @@
 # To watch every ship's state change, remove the `#` before
 # `current_trace!(true)` in `run_simulation`.
 
-using SimEngine
+using EventLoom
 # Not exported: the queues, the process store, and notices
-using SimEngine: Queue, FifoQueue, enqueue!, dequeue!, add!, remove!
-using SimEngine: current_process, current_process_store, current_process_store!,
+using EventLoom: Queue, FifoQueue, enqueue!, dequeue!, add!, remove!
+using EventLoom: current_process, current_process_store, current_process_store!,
                  process_store, process_store!, Notice
-using Plots         # enables SimEngine's plot_history
+using Plots         # enables EventLoom's plot_history
 
 using Distributions: Exponential, Uniform
 using Random
 
-SimEngine.greet()
+EventLoom.greet()
 
 const MEAN_INTERARRIVAL_TIME = 4.0 / 3.0 # days
 const MIN_UNLOADING_TIME = 1.0 # days

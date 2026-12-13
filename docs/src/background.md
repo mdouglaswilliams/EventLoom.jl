@@ -341,12 +341,12 @@ event-based or activity-based approaches.
 **Cons:** requires more advanced language structures (e.g., co-routines or tasks), which
 may be inefficient.
 
-## Where SimEngine fits
+## Where EventLoom fits
 
-SimEngine is a discrete-event simulation engine, and its macros form a small
+EventLoom is a discrete-event simulation engine, and its macros form a small
 domain-specific language embedded in Julia. The terms above map onto it like this:
 
-| Concept | In SimEngine |
+| Concept | In EventLoom |
 |:--------|:-------------|
 | Event list | The simulation's list of scheduled events and processes, filled with [`@schedule`](@ref) and run in time order by [`start_simulation`](@ref) |
 | Event | A function defined with [`@event`](@ref), which happens at an instant |
@@ -354,27 +354,27 @@ domain-specific language embedded in Julia. The terms above map onto it like thi
 | Resource | A [`Resource`](@ref), which processes [`request`](@ref) and [`release`](@ref), and which records its queue and utilization |
 | Statistical analysis | [`Variable`](@ref)s and resources collect statistics as the simulation runs; [`print_stats`](@ref) and [`plot_history`](@ref) report them |
 | Monte Carlo runs | Repeated runs of a model, each in its own [`@simulation`](@ref) and with its own [`seed`](@ref) (see [Many runs](manual/running.md#Many-runs)) |
-| Communication between processes | Messages, sent with [`SimEngine.@send`](@ref) and accepted with [`SimEngine.@accept`](@ref) (see [Messages between processes](manual/processes.md#Messages-between-processes)) |
+| Communication between processes | Messages, sent with [`EventLoom.@send`](@ref) and accepted with [`EventLoom.@accept`](@ref) (see [Messages between processes](manual/processes.md#Messages-between-processes)) |
 
-Of the three approaches, SimEngine supports two, and models can mix them:
+Of the three approaches, EventLoom supports two, and models can mix them:
 
-| Approach | In SimEngine | Bank example |
+| Approach | In EventLoom | Bank example |
 |:---------|:-------------|:-------------|
-| Event-based | [`@event`](@ref) defines the event classes; each event schedules the events that follow it | [Event-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Event-Based-Bank-Model.jl) |
-| Process-based | [`@process`](@ref) defines the customer's life cycle, and a [`Resource`](@ref) models the tellers | [Process-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Process-Based-Bank-Model.jl) |
-| Both | Events for the arrivals, processes for the customers | [Mixed-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Mixed-Bank-Model.jl) |
+| Event-based | [`@event`](@ref) defines the event classes; each event schedules the events that follow it | [Event-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Event-Based-Bank-Model.jl) |
+| Process-based | [`@process`](@ref) defines the customer's life cycle, and a [`Resource`](@ref) models the tellers | [Process-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Process-Based-Bank-Model.jl) |
+| Both | Events for the arrivals, processes for the customers | [Mixed-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Mixed-Bank-Model.jl) |
 | Activity-based | Not supported yet | |
 
 Continuous and hybrid simulation are not supported yet either.
 
-### The bank example in SimEngine
+### The bank example in EventLoom
 
 Here is the observation above as a process-based model. Time 0 is 9:01, and each
 customer arrives and is served for the minutes the time line shows. The two tellers are
 a [`Resource`](@ref), which keeps the queue and its statistics:
 
 ```@example background
-using SimEngine
+using EventLoom
 
 arrival = [0, 1, 3, 4, 6, 7, 9]      # minutes after 9:01
 service = [6, 4, 5, 8, 3, 1, 2]      # minutes with a teller
@@ -408,7 +408,7 @@ the closed-loop model finds how long customers wait for two tellers.
 
 ## Why Julia
 
-Julia suits SimEngine because a discrete-event engine needs two things that
+Julia suits EventLoom because a discrete-event engine needs two things that
 usually pull against each other: code that is easy to write and read, and a run
 loop fast enough for millions of events. Julia gives both. Models read almost
 like pseudocode, and the JIT compiler turns them into native code that runs
@@ -426,10 +426,10 @@ code.
   rewrite hot paths in C or C++, and type-stable code keeps dispatch overhead
   low.
 - **Coroutines built in:** Julia's tasks let a process suspend in the middle of
-  a function and resume later. That's what lets SimEngine offer process-based
+  a function and resume later. That's what lets EventLoom offer process-based
   modeling without threads or callback chains.
 - **Macros for a modeling language:** [`@event`](@ref), [`@process`](@ref), [`@schedule`](@ref) and
-  [`@simulation`](@ref) give SimEngine a compact modeling syntax that still compiles to
+  [`@simulation`](@ref) give EventLoom a compact modeling syntax that still compiles to
   plain Julia, so errors and stack traces point at the user's own code.
 - **Multiple dispatch:** Generic functions such as [`request`](@ref), [`release`](@ref) and
   [`plot_history`](@ref) can be extended for new types without changing the engine.
@@ -449,8 +449,8 @@ code.
 
 ### Origins
 
-SimEngine's module docstring tells where it comes from and why Julia was chosen:
+EventLoom's module docstring tells where it comes from and why Julia was chosen:
 
 ```@docs
-SimEngine
+EventLoom
 ```

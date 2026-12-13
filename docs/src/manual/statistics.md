@@ -7,7 +7,7 @@ Set the value with `v.value = x`, [`increment!`](@ref) or
 [`decrement!`](@ref):
 
 ```@example statistics
-using SimEngine
+using EventLoom
 
 in_bank = Variable(0)
 
@@ -68,7 +68,7 @@ Create a variable with `history = true` to keep every value, and draw them
 with [`plot_history`](@ref). Time-weighted values are drawn as a step plot
 over time, and tallied values as a histogram.
 
-Plotting comes from a package extension, so SimEngine doesn't depend on
+Plotting comes from a package extension, so EventLoom doesn't depend on
 Plots.jl. Load Plots to turn it on:
 
 ```@example statistics

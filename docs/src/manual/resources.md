@@ -10,7 +10,7 @@ resource's queue, and waiting processes are served in the order they asked.
 gives the unit back, even if the body throws:
 
 ```@example resources
-using SimEngine
+using EventLoom
 
 @process customer(name, tellers) begin
     println(current_time(), ": ", name, " arrives")

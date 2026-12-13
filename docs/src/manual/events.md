@@ -7,7 +7,7 @@ with [`@event`](@ref), which defines a function. Calling the function creates
 an [`Event`](@ref) without running it:
 
 ```@example events
-using SimEngine
+using EventLoom
 
 @event arrive(name) begin
     println(current_time(), ": ", name, " arrives")

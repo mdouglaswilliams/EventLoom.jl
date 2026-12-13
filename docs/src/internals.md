@@ -1,10 +1,10 @@
 # Internals
 
-These names aren't exported. They are reachable as `SimEngine.name`, but may
+These names aren't exported. They are reachable as `EventLoom.name`, but may
 change without notice.
 
 ```@meta
-CurrentModule = SimEngine
+CurrentModule = EventLoom
 ```
 
 ## Stopping and errors

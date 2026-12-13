@@ -1,9 +1,9 @@
-#  ____  _           _____             _               _ _   |  Julia Simulation Engine
-# / ___|(_)_ __ ___ | ____|_ __   __ _(_)_ __   ___   (_) |  |
-# \___ \| | '_ ` _ \|  _| | '_ \ / _` | | '_ \ / _ \  | | |  |  M. Douglas Williams
-#  ___) | | | | | | | |___| | | | (_| | | | | |  __/_ | | |  |  and other contributors
-# |____/|_|_| |_| |_|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|  |
-#                                |___/              |__/     |
+#  _____                 _   _                             _ _   |  Events and processes
+# | ____|_   _____ _ __ | |_| |    ___   ___  _ __ ___    (_) |  |  woven together
+# |  _| \ \ / / _ \ '_ \| __| |   / _ \ / _ \| '_ ` _ \   | | |  |
+# | |___ \ V /  __/ | | | |_| |__| (_) | (_) | | | | | |_ | | |  |  M. Douglas Williams
+# |_____| \_/ \___|_| |_|\__|_____\___/ \___/|_| |_| |_(_)/ |_|  |  and other contributors
+#                                                       |__/     |
 #
 # A discrete-event simulation engine and language in Julia.
 #
@@ -86,8 +86,8 @@ history as a histogram (a bar per value for integer data).
 Throws an `ArgumentError` for a variable that keeps no history (create it with
 `history = true`) and for a tallied history with no values yet.
 
-Plotting needs Plots.jl: run `using Plots` alongside `using SimEngine`, which
-loads SimEngine's plotting extension (ext/SimEnginePlotsExt.jl).
+Plotting needs Plots.jl: run `using Plots` alongside `using EventLoom`, which
+loads EventLoom's plotting extension (ext/EventLoomPlotsExt.jl).
 """
 function plot_history end
 
@@ -95,4 +95,4 @@ function plot_history end
 # methods for the concrete history types, which take precedence over this one.
 plot_history(::History; kwargs...) =
     error("plot_history needs Plots.jl: run `using Plots` to load " *
-          "SimEngine's plotting support")
+          "EventLoom's plotting support")

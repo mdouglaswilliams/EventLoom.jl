@@ -1,29 +1,35 @@
-# SimEngine.jl
+# EventLoom.jl
 
-SimEngine is a Julia package for discrete-event simulation. You build a model
+*Events and processes woven together*
+
+EventLoom is a Julia package for discrete-event simulation. You build a model
 from **events**, which happen at an instant, and **processes**, which run over
 time and are written as ordinary sequential code. You schedule them on a
 simulated clock, and **resources** and **variables** collect statistics such
 as queue lengths and waiting times as the simulation runs.
 
 !!! note
-    SimEngine is in early development. The API may change, and the package
+    EventLoom is in early development. The API may change, and the package
     isn't in the Julia General registry yet.
 
 ## Installation
 
-SimEngine needs Julia 1.10 or later. Install it from GitHub in the package
+EventLoom needs Julia 1.10 or later. Install it from GitHub in the package
 REPL, which you open by typing `]`:
 
 ```
-pkg> add https://github.com/mdouglaswilliams/SimEngine.jl
+pkg> add https://github.com/mdouglaswilliams/EventLoom.jl
 ```
 
-To check it, load it and print its banner, which shows the SimEngine and Julia
+The package was called SimEngine until December 2026. If you installed it
+under that name, remove it first with `pkg> rm SimEngine`, and change
+`using SimEngine` to `using EventLoom` in your models.
+
+To check it, load it and print its banner, which shows the EventLoom and Julia
 versions:
 
 ```@example index
-using SimEngine
+using EventLoom
 greet()
 ```
 
@@ -52,8 +58,8 @@ scheduled, in time order, until nothing is left or the simulation is stopped.
 
 - New to simulation? **[Background](background.md)** introduces modeling and
   simulation, the kinds of simulation and the approaches to discrete-event
-  simulation. It works through a small bank by hand and then in SimEngine, and
-  shows where SimEngine fits.
+  simulation. It works through a small bank by hand and then in EventLoom, and
+  shows where EventLoom fits.
 - The **Manual** explains each part of a model, with examples:
   [events and scheduling](manual/events.md), [processes](manual/processes.md),
   [resources](manual/resources.md),

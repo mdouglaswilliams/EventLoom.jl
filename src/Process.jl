@@ -1,9 +1,9 @@
-#  ____  _           _____             _               _ _   |  Julia Simulation Engine
-# / ___|(_)_ __ ___ | ____|_ __   __ _(_)_ __   ___   (_) |  |
-# \___ \| | '_ ` _ \|  _| | '_ \ / _` | | '_ \ / _ \  | | |  |  M. Douglas Williams
-#  ___) | | | | | | | |___| | | | (_| | | | | |  __/_ | | |  |  and other contributors
-# |____/|_|_| |_| |_|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|  |
-#                                |___/              |__/     |
+#  _____                 _   _                             _ _   |  Events and processes
+# | ____|_   _____ _ __ | |_| |    ___   ___  _ __ ___    (_) |  |  woven together
+# |  _| \ \ / / _ \ '_ \| __| |   / _ \ / _ \| '_ ` _ \   | | |  |
+# | |___ \ V /  __/ | | | |_| |__| (_) | (_) | | | | | |_ | | |  |  M. Douglas Williams
+# |_____| \_/ \___|_| |_|\__|_____\___/ \___/|_| |_| |_(_)/ |_|  |  and other contributors
+#                                                       |__/     |
 #
 # A discrete-event simulation engine and language in Julia.
 #
@@ -53,8 +53,8 @@ use messages or the process store doesn't allocate them.
 - `:active`: the process is running
 - `:working`: the process is working or waiting
 - `:delayed`: the process is delayed (waiting for a resource, or for a
-      process to accept a message it sent with `SimEngine.@send`)
-- `:accepting`: the process is waiting in `SimEngine.@accept` for a message
+      process to accept a message it sent with `EventLoom.@send`)
+- `:accepting`: the process is waiting in `EventLoom.@accept` for a message
 - `:interrupted`: the process has been interrupted by another process
 - `:suspended`: the process has suspended itself
 - `:terminated`: the process has terminated

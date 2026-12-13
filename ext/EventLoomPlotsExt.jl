@@ -1,22 +1,22 @@
-#  ____  _           _____             _               _ _   |  Julia Simulation Engine
-# / ___|(_)_ __ ___ | ____|_ __   __ _(_)_ __   ___   (_) |  |
-# \___ \| | '_ ` _ \|  _| | '_ \ / _` | | '_ \ / _ \  | | |  |  M. Douglas Williams
-#  ___) | | | | | | | |___| | | | (_| | | | | |  __/_ | | |  |  and other contributors
-# |____/|_|_| |_| |_|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|  |
-#                                |___/              |__/     |
+#  _____                 _   _                             _ _   |  Events and processes
+# | ____|_   _____ _ __ | |_| |    ___   ___  _ __ ___    (_) |  |  woven together
+# |  _| \ \ / / _ \ '_ \| __| |   / _ \ / _ \| '_ ` _ \   | | |  |
+# | |___ \ V /  __/ | | | |_| |__| (_) | (_) | | | | | |_ | | |  |  M. Douglas Williams
+# |_____| \_/ \___|_| |_|\__|_____\___/ \___/|_| |_| |_(_)/ |_|  |  and other contributors
+#                                                       |__/     |
 #
 # A discrete-event simulation engine and language in Julia.
 #
 # Licensed under the MIT License. See LICENSE.md file in the project root for full license
 # information.
 
-# Plotting support for SimEngine, loaded automatically when Plots.jl is loaded
-# alongside SimEngine (a package extension; see [extensions] in Project.toml).
+# Plotting support for EventLoom, loaded automatically when Plots.jl is loaded
+# alongside EventLoom (a package extension; see [extensions] in Project.toml).
 
-module SimEnginePlotsExt
+module EventLoomPlotsExt
 
-using SimEngine
-using SimEngine: AccumulatedHistory, TalliedHistory
+using EventLoom
+using EventLoom: AccumulatedHistory, TalliedHistory
 using Plots: plot, bar, histogram, savefig
 
 "Throw an `ArgumentError` if a tallied history has no values to plot."
@@ -27,7 +27,7 @@ function _check_values(hist::TalliedHistory)
 end
 
 "Plot an accumulated history with an optional title and save to file."
-function SimEngine.plot_history(hist::AccumulatedHistory{T};
+function EventLoom.plot_history(hist::AccumulatedHistory{T};
                                 file::Union{String, Nothing} = nothing,
                                 title::String = "History") where {T<:Real}
     println("Displaying $title plot")
@@ -56,7 +56,7 @@ end
 Plot a tallied history as a discrete histogram with an optional title and
 save to file.
 """
-function SimEngine.plot_history(hist::TalliedHistory{T};
+function EventLoom.plot_history(hist::TalliedHistory{T};
                                 file::Union{String, Nothing}=nothing,
                                 title::String="Histogram") where {T<:Integer}
     _check_values(hist)
@@ -85,7 +85,7 @@ end
 Plot a tallied history as a continuous histogram with an optional title and
 save to file.
 """
-function SimEngine.plot_history(hist::TalliedHistory{T};
+function EventLoom.plot_history(hist::TalliedHistory{T};
                                 file::Union{String, Nothing}=nothing,
                                 title::String="Histogram") where {T<:Real}
     _check_values(hist)
@@ -103,4 +103,4 @@ function SimEngine.plot_history(hist::TalliedHistory{T};
     return nothing
 end
 
-end # module SimEnginePlotsExt
+end # module EventLoomPlotsExt

@@ -1,6 +1,6 @@
 # # Simple Send and Accept
 #
-# A SimEngine.jl example of message passing between processes. A lock server
+# An EventLoom.jl example of message passing between processes. A lock server
 # process accepts `lock()` and `unlock()` messages in turn, so only one process
 # holds the lock at a time. Ten `p1` processes start at random times, send
 # `lock()`, work for a random time, and send `unlock()`. A process that sends
@@ -15,15 +15,15 @@
 # | Time holding the lock | Uniform on [1.0, 10.0] |
 # | Random seed | `SEED = 42`, so every run gives the same results |
 
-using SimEngine
-using SimEngine: @send, @accept
+using EventLoom
+using EventLoom: @send, @accept
 
 using Distributions: Uniform
 using Random
 
 const SEED = 42                # same results every run; change it for others
 
-SimEngine.greet()
+EventLoom.greet()
 
 @process lock_server() begin
     while true
