@@ -440,6 +440,7 @@ notice. That includes:
 | [Event-Based-Bank-Model.jl](examples/Event-Based-Bank-Model.jl) | The same bank written with events only: arrivals, services and departures, with the tellers and a FIFO queue managed by hand |
 | [Mixed-Bank-Model.jl](examples/Mixed-Bank-Model.jl) | The same bank with events for the arrivals and processes for the customers, who use a `Resource` for the tellers |
 | [Open-Loop-Bank-Model.jl](examples/Open-Loop-Bank-Model.jl) | The same bank with unlimited tellers, run 10,000 times to find how many tellers are needed for no customer to wait: an open-loop Monte Carlo model, with a nested `@simulation` for each run |
+| [Closed-Loop-Bank-Model.jl](examples/Closed-Loop-Bank-Model.jl) | The same bank with two tellers, run 10,000 times to find how long customers wait on average: a closed-loop Monte Carlo model, to compare with the open-loop one |
 | [Harbor-Model.jl](examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
 | [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages. These macros aren't exported or finished yet, so the example imports them by name |
 
