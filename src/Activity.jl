@@ -25,6 +25,8 @@ function.
 
 # Fields
 - `name::String`: the name of the activity (used in tracing)
+- `stats::Union{Function, Nothing}`: returns the [`ActivityStats`](@ref) to
+      record the activity in, or nothing if it isn't recorded
 - `condition::Union{Function, Nothing}`: returns whether the activity can start,
       or nothing if it doesn't wait for a condition
 - `start::Function`: runs the start section, works out the duration, and
@@ -34,6 +36,7 @@ As for an [`Event`](@ref), the name is built only when it is read.
 """
 struct Activity <: ActiveElement
     name::Union{String, CallName}
+    stats::Union{Function, Nothing}
     condition::Union{Function, Nothing}
     start::Function
 end
@@ -59,24 +62,49 @@ struct ActivityPlan
 end
 
 """
-    ActivityStart(activity)
+    WaitingActivity(activity, stats, time)
 
-The start event of an [`Activity`](@ref) that waited for its condition.
+An [`Activity`](@ref) in a simulation's waiting list since `time`, and the
+[`ActivityStats`](@ref) to record it in, or nothing.
+
+# Other fields
+- `counted::Bool`: true once it is in the queue length of `stats`. That is when
+      it couldn't start before the clock moved on
+- `recorded::Bool`: true once its wait is in the `wait` variable of `stats`
+"""
+mutable struct WaitingActivity
+    activity::Activity
+    stats::Any              # ActivityStats is defined later
+    time::Float64
+    counted::Bool
+    recorded::Bool
+end
+
+WaitingActivity(activity::Activity, stats, time::Float64) =
+    WaitingActivity(activity, stats, time, false, false)
+
+"""
+    ActivityStart(activity, stats)
+
+The start event of an [`Activity`](@ref) that waited for its condition. `stats`
+is the [`ActivityStats`](@ref) to record it in, or nothing.
 """
 struct ActivityStart <: ActiveElement
     activity::Activity
+    stats::Any
 end
 
 Base.show(io::IO, start::ActivityStart) = print(io, start.activity, " start")
 
 """
-    ActivityStop(activity, proc)
+    ActivityStop(activity, stats, proc)
 
 The stop event of an [`Activity`](@ref) that has started. `proc` runs the stop
-section.
+section. `stats` is the [`ActivityStats`](@ref) to record it in, or nothing.
 """
 struct ActivityStop <: ActiveElement
     activity::Activity
+    stats::Any
     proc::Function
 end
 
@@ -94,19 +122,27 @@ Run an event, or the start or the stop of an activity. An activity with a
 condition joins the waiting list instead of starting.
 """
 _occur!(event::Event) = event.proc()
-_occur!(stop::ActivityStop) = stop.proc()
-_occur!(start::ActivityStart) = _start!(start.activity)
+function _occur!(stop::ActivityStop)
+    _record_stop!(stop.stats)
+    return stop.proc()
+end
+_occur!(start::ActivityStart) = _start!(start.activity, start.stats)
 function _occur!(activity::Activity)
+    stats = isnothing(activity.stats) ? nothing : activity.stats()
+    stats isa Union{ActivityStats, Nothing} ||
+        throw(ArgumentError("the @stats of $activity must be an " *
+                            "ActivityStats or nothing, got $stats"))
     if isnothing(activity.condition)
-        _start!(activity)
+        _start!(activity, stats)
     else
-        push!(_sim().waiting_activities, activity)
+        sim = _sim()
+        push!(sim.waiting_activities, WaitingActivity(activity, stats, sim.time))
     end
     return nothing
 end
 
 "Start an activity: run its start section, and schedule its stop."
-function _start!(activity::Activity)
+function _start!(activity::Activity, stats)
     plan = activity.start()
     plan isa ActivityPlan ||
         error("$activity can't start: return can't be used in its @start or " *
@@ -116,7 +152,8 @@ function _start!(activity::Activity)
         throw(ArgumentError("the duration of $activity must be a number, 0 " *
                             "or more, got $duration"))
     schedule(Notice(current_time() + duration,
-                    ActivityStop(activity, plan.stop)))
+                    ActivityStop(activity, stats, plan.stop)))
+    _record_start!(stats)
     return nothing
 end
 
@@ -124,22 +161,30 @@ end
     _start_waiting!(sim::Simulation)
 
 Schedule the start, immediately, of the activity that has waited longest of
-those whose condition is now true. Return `false` if there is none.
+those whose condition is now true. Return `false` if there is none. Those that
+are left then have to wait, so they are counted in the queue length of their
+statistics.
 
 The main loop calls it when nothing else is due at the current time, and again
 after the activity has started, because that can change the other conditions.
 """
 function _start_waiting!(sim)
     ndx = findfirst(_can_start, sim.waiting_activities)
-    isnothing(ndx) && return false
-    activity = sim.waiting_activities[ndx]
+    if isnothing(ndx)
+        _count_waiting!(sim.waiting_activities)
+        return false
+    end
+    waiting = sim.waiting_activities[ndx]
     deleteat!(sim.waiting_activities, ndx)
-    schedule_immediate(sim, Notice(sim.time, ActivityStart(activity)))
+    _record_end_of_wait!(waiting.stats, waiting)
+    schedule_immediate(sim, Notice(sim.time, ActivityStart(waiting.activity,
+                                                           waiting.stats)))
     return true
 end
 
 "Return whether the condition of a waiting activity is true."
-function _can_start(activity::Activity)
+function _can_start(waiting::WaitingActivity)
+    activity = waiting.activity
     value = activity.condition()
     value isa Bool ||
         throw(ArgumentError("the @when condition of $activity must be true " *
@@ -154,32 +199,33 @@ Return the activities that are waiting for their `@when` condition (see
 [`@activity`](@ref)), the one that has waited longest first. After a run, it
 shows the activities that never started.
 """
-waiting_activities(sim = _sim()) = copy(sim.waiting_activities)
+waiting_activities(sim = _sim()) =
+    Activity[waiting.activity for waiting in sim.waiting_activities]
 
 """
     _activity_sections(body)
 
-Split the body of an [`@activity`](@ref) into its condition, start, duration and
-stop expressions, each wrapped in `Some`, or `nothing` if it is left out. Throw
+Split the body of an [`@activity`](@ref) into its statistics, condition, start,
+duration and stop expressions, each wrapped in `Some`, or `nothing` if it is left out. Throw
 an `ArgumentError` for anything else in the body, if there is no duration, or if
 a section is repeated or out of order.
 """
 function _activity_sections(body::Expr)
-    names = Symbol.(("@when", "@start", "@duration", "@stop"))
-    sections = Union{Some, Nothing}[nothing, nothing, nothing, nothing]
+    names = Symbol.(("@stats", "@when", "@start", "@duration", "@stop"))
+    sections = Union{Some, Nothing}[nothing for _ in names]
     latest = 0
     for ex in body.args
         ex isa LineNumberNode && continue
         ndx = Meta.isexpr(ex, :macrocall) ? findfirst(==(ex.args[1]), names) :
                                             nothing
         isnothing(ndx) &&
-            throw(ArgumentError("@activity: the body can only have @when, " *
-                                "@start, @duration and @stop sections, " *
-                                "given $ex"))
+            throw(ArgumentError("@activity: the body can only have @stats, " *
+                                "@when, @start, @duration and @stop " *
+                                "sections, given $ex"))
         ndx > latest ||
-            throw(ArgumentError("@activity: the sections must be @when, " *
-                                "@start, @duration and @stop, once each at " *
-                                "most, in that order"))
+            throw(ArgumentError("@activity: the sections must be @stats, " *
+                                "@when, @start, @duration and @stop, once " *
+                                "each at most, in that order"))
         # The arguments are the macro's name, a line number and the section
         length(ex.args) == 3 ||
             throw(ArgumentError("@activity: $(names[ndx]) takes one " *
@@ -187,13 +233,14 @@ function _activity_sections(body::Expr)
         sections[ndx] = Some(ex.args[3])
         latest = ndx
     end
-    isnothing(sections[3]) &&
+    isnothing(sections[4]) &&
         throw(ArgumentError("@activity: the body needs a @duration section"))
     return sections
 end
 
 """
     @activity <sig> begin
+        @stats <stats>
         @when <condition>
         @start begin
             <body>
@@ -228,6 +275,10 @@ so each sees what the last one changed. The condition:
 A run ends when only waiting activities are left, as nothing can change their
 conditions. [`EventLoom.waiting_activities`](@ref) lists them.
 
+With `@stats`, the activity is recorded in `stats`, an [`ActivityStats`](@ref):
+how long it waits, and when it is in progress. `stats` can use the arguments.
+Nothing is recorded if it is `nothing`.
+
 An activity is made of events, so it can't wait for a [`Resource`](@ref) with
 [`request`](@ref), or be interrupted. Use a [`@process`](@ref) for that. Don't
 use `return` in the start section or the duration.
@@ -261,14 +312,16 @@ macro activity(sig, body)
     argvals, kwvals = _call_values(xs, "@activity")
     sections = _activity_sections(body)
     # A section that is left out is an expression that does nothing
-    when, start, duration, stop =
+    stats, when, start, duration, stop =
         map(section -> something(section, Some(nothing)), sections)
-    condition = isnothing(sections[1]) ? nothing : :(() -> $(esc(when)))
+    stats = isnothing(sections[1]) ? nothing : :(() -> $(esc(stats)))
+    condition = isnothing(sections[2]) ? nothing : :(() -> $(esc(when)))
     fname = string(f)   # Computed once, at macro expansion time
     # The stop section is a closure inside the start's, so it sees its variables
     quote
         $(esc(sig)) =
             Activity(CallName($fname, ($(argvals...),), ($(kwvals...),)),
+                     $stats,
                      $condition,
                      () -> begin
                          $(esc(start))

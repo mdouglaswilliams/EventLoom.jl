@@ -95,23 +95,18 @@ for, until the condition is true:
 ```@example activities
 Random.seed!(42)
 free[] = 2
-waiting = Variable(0)                          # customers waiting
+service_stats = ActivityStats("service")
 
 @activity serve_when_free(customer) begin
+    @stats service_stats
     @when free[] > 0
-    @start begin
-        free[] -= 1
-        decrement!(waiting, 1)
-    end
+    @start free[] -= 1
     @duration 2.0 + 8.0 * rand()
     @stop free[] += 1
 end
 
 @activity arrivals_to_wait(i, n) begin
-    @start begin
-        increment!(waiting, 1)
-        @schedule now serve_when_free(i)
-    end
+    @start @schedule now serve_when_free(i)
     @duration -4.0 * log(rand())
     @stop i < n && @schedule now arrivals_to_wait(i + 1, n)
 end
@@ -121,12 +116,11 @@ end
     start_simulation()
 end
 
-print_stats(waiting; title = "Queue length")
+print_stats(service_stats.queue_length; title = "Queue length")
 ```
 
-The results are the same, but the model needs no queue of its own. EventLoom
-doesn't keep statistics of the wait, so this model counts the customers waiting
-in a [`Variable`](@ref). The [activity-based bank example](../examples.md) is a
+The results are the same, but the model needs no queue of its own. The `@stats`
+section counts the customers waiting, as [Statistics](#Statistics) explains. The [activity-based bank example](../examples.md) is a
 fuller version of this model.
 
 The conditions are checked when everything due at the current time has run, the
@@ -145,6 +139,35 @@ Some things to keep in mind:
 - If only waiting activities are left, the run ends.
   [`EventLoom.waiting_activities`](@ref)`()` returns them.
 - With many activities waiting, checking them all takes time.
+
+## Statistics
+
+To keep statistics of an activity, create an [`ActivityStats`](@ref) and name it
+in a `@stats` section, before the others. It can also be an argument of the
+activity. Like a [resource](resources.md#Statistics), it keeps them in
+[variables](statistics.md):
+
+| Variable | Records |
+|---|---|
+| `queue_length` | the activities waiting for their condition, weighted by time |
+| `wait` | one waiting time per activity with a condition |
+| `active` | the activities in progress, weighted by time |
+
+For the bank above, `active` is the number of tellers who are busy:
+
+```@example activities
+print_stats(service_stats.wait; title = "Wait time")
+print_stats(service_stats.active; title = "Tellers busy")
+```
+
+An activity that starts at the time it is scheduled for has a wait of 0, and
+isn't counted in `queue_length`. One still waiting when the run ends has its wait
+so far recorded then. If you continue the run, its full wait replaces that.
+
+All three keep a history, for [`plot_history`](@ref). For long runs, use
+`ActivityStats("service"; history = false)`. To leave out a warm-up period, use
+[`reset_stats!`](@ref). Create a new `ActivityStats` for each run of a model,
+unless you want the statistics of all the runs together.
 
 ## Activities, events and processes
 

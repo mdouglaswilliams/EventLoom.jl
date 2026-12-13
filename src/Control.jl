@@ -334,11 +334,11 @@ stops the run too, and is thrown as a [`ProcessError`](@ref), which names the
 process.
 
 When the run ends, each process still waiting for a [`Resource`](@ref) has the
-time it has waited so far recorded in the resource's `wait` variable.
+time it has waited so far recorded in the resource's `wait` variable. So does
+each activity still waiting, in its [`ActivityStats`](@ref), if it has one.
 
 Called again, after a stop or with a later `until`, it continues the run from where it stopped. The
-waits recorded for processes still queued are then replaced by their full
-waits.
+waits recorded for those still waiting are then replaced by their full waits.
 
 # Example
 ```julia

@@ -206,6 +206,35 @@ busy starts when one of them is idle. The
 [manual](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/activities/#Waiting-for-a-condition)
 explains when conditions are checked.
 
+To record how long activities wait, how many are waiting and how many are in
+progress, create an `ActivityStats` and name it in a `@stats` section, before the
+others:
+
+```julia
+@activity service(customer, idle, line) begin
+    @stats line
+    @when !isempty(idle)
+    @start teller = pop!(idle)
+    @duration 3.0
+    @stop push!(idle, teller)
+end
+
+line = ActivityStats("service")
+@simulation begin
+    idle = ["Tom", "Sue"]
+    for customer in ("Ann", "Bob", "Cy")
+        @schedule at 0.0 service(customer, idle, line)
+    end
+    start_simulation()
+end
+
+(line.wait.stats.mean, line.queue_length.stats.mean, line.active.stats.mean)
+```
+
+```
+(1.0, 0.5, 1.5)
+```
+
 An activity can't wait for a resource or be interrupted. Use a process for
 that.
 
@@ -557,7 +586,7 @@ end
 | Running | `start_simulation`, `stop_simulation`, `current_time`, `current_trace`, `current_trace!` |
 | Process control | `work`, `hold`, `suspend`, `interrupt`, `resume` |
 | Resources | `Resource`, `request`, `release` |
-| Statistics | `Variable`, `increment!`, `decrement!`, `print_stats`, `reset_stats!`, `plot_history` |
+| Statistics | `Variable`, `ActivityStats`, `increment!`, `decrement!`, `print_stats`, `reset_stats!`, `plot_history` |
 | Information | `greet` |
 | Random numbers | `seed` |
 

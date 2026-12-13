@@ -39,11 +39,13 @@
 #
 # ## Results
 #
-# EventLoom keeps no statistics of activities that wait, so the model counts the
-# customers waiting in the variable `queue_length`. When every customer has left,
-# it prints the statistics of the queue length, weighted by time, and plots its
-# history. A customer who is served at once is counted too, but for no time. That
-# doesn't change the mean, but shows as a spike in the plot.
+# The `service` activity is recorded in `service_stats`, an `ActivityStats`, named
+# in its `@stats` section. When every customer has left, the model prints:
+#
+# - **queue length:** how many customers were waiting, weighted by time, with a
+#   plot of its history. The event-based model prints the same statistics;
+# - **wait time:** how long each customer waited for a teller;
+# - **tellers busy:** how many services were in progress, weighted by time.
 #
 # ## Running it
 #
@@ -77,17 +79,14 @@ const MAX_SERVICE_TIME = 10.0
 const SEED = 42                # same results every run; change it for others
 
 idle_tellers = nothing         # the numbers of the tellers who are idle
-queue_length = nothing         # the number of customers who are waiting
+service_stats = nothing        # the statistics of the services
 
 interarrival_dist = Exponential(MEAN_INTERARRIVAL_TIME)
 service_dist = Uniform(MIN_SERVICE_TIME, MAX_SERVICE_TIME)
 
 "Customer i arrives, and some time later the next one does."
 @activity arrival(i::Integer, n::Integer) begin
-    @start begin
-        increment!(queue_length, 1)
-        @schedule now service(i)
-    end
+    @start @schedule now service(i)
     @duration i < n ? rand(interarrival_dist) : 0.0     # nobody follows the last
     @stop begin
         if i < n
@@ -98,11 +97,9 @@ end
 
 "A customer waits for an idle teller, is served, and leaves."
 @activity service(customer::Integer) begin
+    @stats service_stats
     @when !isempty(idle_tellers)
-    @start begin
-        decrement!(queue_length, 1)
-        teller = popfirst!(idle_tellers)
-    end
+    @start teller = popfirst!(idle_tellers)
     @duration rand(service_dist)
     @stop push!(idle_tellers, teller)
 end
@@ -118,11 +115,13 @@ function run_simulation(n::Integer)
     println("  Number of customers = $n")
     @simulation begin
         global idle_tellers = collect(1:N_TELLERS)
-        global queue_length = Variable(0, history=true)
+        global service_stats = ActivityStats("service")
         @schedule at 0.0 arrival(1, n)
         start_simulation()
-        print_stats(queue_length, title="Teller Queue Length Statistics")
-        plot_history(queue_length, title="Teller Queue Length History")
+        print_stats(service_stats.queue_length, title="Teller Queue Length Statistics")
+        print_stats(service_stats.wait, title="Teller Queue Wait Time Statistics")
+        print_stats(service_stats.active, title="Tellers Busy Statistics")
+        plot_history(service_stats.queue_length, title="Teller Queue Length History")
     end
 end
 

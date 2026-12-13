@@ -53,6 +53,7 @@ release
 
 ```@docs
 Variable
+ActivityStats
 increment!
 decrement!
 print_stats
