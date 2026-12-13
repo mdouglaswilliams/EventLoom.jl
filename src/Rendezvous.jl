@@ -5,7 +5,7 @@
 # |____/|_|_| |_| |_|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|  |
 #                                |___/              |__/     |
 #
-# A hybrid discrete-event and continuous simulation engine and language in Julia.
+# A discrete-event simulation engine and language in Julia.
 #
 # Licensed under the MIT License. See LICENSE.md file in the project root for full license
 # information.
