@@ -62,3 +62,9 @@ plot_history
 ```@docs
 greet
 ```
+
+## Random numbers
+
+```@docs
+seed
+```

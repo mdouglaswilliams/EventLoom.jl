@@ -24,7 +24,7 @@ Racket (formerly known as PLT Scheme). The Simulation Collection:
 - Is written in, and provides access to, the Racket programming language.
 
 Julia was chosen because it supports metaprogramming (i.e., macros) -- which are required
-to implement Domain Specific Languages (DSLs) --, tasks -- as a mechanism to retain local
+to implement Domain Specific Languages (DSLs), tasks -- as a mechanism to retain local
 scope information for processes, extensive statistics and random number facilities, and
 a robust differential equation support -- required for continuous simulations.  However,
 SimEngine requires a completely different underlying simulation architecture since Julia
@@ -62,7 +62,7 @@ export Resource, request, release
 export Variable, increment!, decrement!, print_stats, plot_history
 
 # Information
-export greet
+export greet, seed
 
 """
     @thunk ex
@@ -98,9 +98,23 @@ include("Variable.jl")
 include("Queue.jl")
 include("Resource.jl")
 
-"Helper function to initialize random seeds."
-function seed(int::Integer...)::Array{UInt32, 1}
-    return [UInt32(s) for s in [int...]]
+"""
+    seed(ints::Integer...)
+
+Return a seed for a random number generator made from all of `ints`, for
+example a run number and a process number. Generators seeded from different
+numbers give different random numbers, and the same numbers always give the
+same ones. Each number must be from 0 to `typemax(UInt32)`.
+
+# Example
+```julia
+using Random
+rng = MersenneTwister(seed(run_number, i))   # for process i in this run
+work(rand(rng))
+```
+"""
+function seed(ints::Integer...)::Array{UInt32, 1}
+    return [UInt32(s) for s in ints]
 end
 
 """
