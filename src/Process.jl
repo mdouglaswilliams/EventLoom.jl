@@ -42,6 +42,8 @@ Represents a process in a simulation.
 - `scheduled_in::Any`: the [`Simulation`](@ref) whose event list the process
       is on, or `nothing`. It makes checking for a process scheduled twice
       instant.
+- `visit::Any`: the record of its time in the system, for the
+      [`ProcessStats`](@ref) it names in `@stats`, or `nothing`
 
 A process made by a [`@process`](@ref) function builds its name only when
 `name` is read, as an event does (see [`Event`](@ref)). `queue`, `acceptors`
@@ -70,6 +72,7 @@ mutable struct Process <: ActiveElement
     response::Any
     storage::Union{IdDict{Symbol, Any}, Nothing}
     scheduled_in::Any               # a Simulation (defined later) or nothing
+    visit::Any                      # a Visit (defined later) or nothing
     function Process(form::Union{String, CallName}, task::Task)
         x = new(form,
                 :created,
@@ -80,6 +83,7 @@ mutable struct Process <: ActiveElement
         x.response = nothing
         x.storage = nothing
         x.scheduled_in = nothing
+        x.visit = nothing
         return x
     end
 end
@@ -129,7 +133,30 @@ function process_state!(process::Process, state::Symbol)
 end
 
 """
+    _process_stats(body)
+
+Split the body of a [`@process`](@ref) into the expression in its `@stats` line,
+or `nothing` if it has none, and the rest. Throw an `ArgumentError` if `@stats`
+isn't the first line.
+"""
+function _process_stats(body::Expr)
+    is_stats(ex) = Meta.isexpr(ex, :macrocall) && ex.args[1] === Symbol("@stats")
+    lines = findall(is_stats, body.args)
+    isempty(lines) && return nothing, body
+    ndx = findfirst(ex -> !(ex isa LineNumberNode), body.args)
+    lines == [ndx] ||
+        throw(ArgumentError("@process: @stats must be the first line of the " *
+                            "body, and only there"))
+    # The arguments are the macro's name, a line number and the expression
+    args = body.args[ndx].args
+    length(args) == 3 ||
+        throw(ArgumentError("@process: @stats takes one expression"))
+    return args[3], Expr(:block, body.args[ndx+1:end]...)
+end
+
+"""
     @process <sig> begin
+        @stats <stats>
         <body>
     end
 
@@ -143,6 +170,11 @@ An error that escapes the body stops the simulation, and
 [`start_simulation`](@ref) throws it as a [`ProcessError`](@ref) that names
 the process.
 
+`@stats` can be left out. With it, the process is recorded in `stats`, a
+[`ProcessStats`](@ref): how many such processes are in the system, and how long
+each one stays. `stats` can use the arguments. Nothing is recorded if it is
+`nothing`.
+
 Positional, typed, default, slurped (`xs...`) and keyword arguments are
 supported, as in [`@event`](@ref). Signatures with `where` clauses or
 return-type annotations are not.
@@ -150,12 +182,15 @@ return-type annotations are not.
 macro process(sig, body)
     f, xs = _check_signature(sig, body, "@process")
     argvals, kwvals = _call_values(xs, "@process")
+    stats, body = _process_stats(body)
+    enter = isnothing(stats) ? nothing : :(_enter_system!($(esc(stats))))
     fname = string(f)   # Computed once, at macro expansion time
     quote
         $(esc(sig)) =
             Process(CallName($fname, ($(argvals...),), ($(kwvals...),)),
                     @task begin
                         try
+                            $enter
                             $(esc(body))
                         catch e
                             if e isa StopSimulation
@@ -165,6 +200,7 @@ macro process(sig, body)
                                 _failed!(e, catch_backtrace())
                             end
                         finally
+                            _leave_system!()
                             process_state!(current_process(), :terminated)
                             yieldto(_sim().control_task)
                         end

@@ -268,6 +268,24 @@ end
         e
     end
 end
+@process visit(stats, r, d; stop = false) begin
+    @stats stats
+    @with_resource r begin
+        work(d)
+        stop && stop_simulation(true)
+    end
+end
+@process dozer(stats) begin
+    @stats stats
+    suspend()
+end
+@process quickexit(stats, early) begin
+    @stats stats
+    work(1.0)
+    early && return nothing
+    work(1.0)
+    error("boom")
+end
 @process holder(r) begin
     EventLoom.request(r)
     note("holding")
@@ -1457,6 +1475,107 @@ end
         @test occursin("acquired Resource cranes\n", out)
     end
 
+    @testset "ProcessStats records processes in the system" begin
+        # One unit: a is there 0-5, b 1-10 and c 12-17
+        for history in (true, false)
+            r = Resource(1)
+            s = ProcessStats("s"; history)
+            @simulation begin
+                for t in (0.0, 1.0, 12.0)
+                    @schedule at t visit(s, r, 5.0)
+                end
+                @schedule at 2.0 visit(nothing, Resource(1), 1.0)   # not recorded
+                start_simulation()
+            end
+            @test (s.time_in_system.stats.n, s.time_in_system.stats.max) == (3, 9.0)
+            @test s.time_in_system.stats.mean ≈ 19 / 3
+            @test s.in_system.stats.n == 17.0
+            @test s.in_system.stats.mean ≈ 19 / 17
+            @test s.in_system.value == 0
+            if history
+                @test s.time_in_system.history.data == [5.0, 9.0, 5.0]
+                @test s.in_system.history.data == [0, 1, 2, 1, 0, 1, 0]
+            else
+                @test isnothing(s.in_system.history)
+                @test isnothing(s.time_in_system.history)
+            end
+        end
+        @test string(ProcessStats()) == "ProcessStats process"
+    end
+
+    @testset "ProcessStats counts until a process ends, however it ends" begin
+        # One that returns early, one that fails and one that stops the run
+        s = ProcessStats()
+        @simulation begin
+            @schedule at 0.0 quickexit(s, true)
+            start_simulation()
+        end
+        @test (s.time_in_system.history.data, s.in_system.value) == ([1.0], 0)
+        s = ProcessStats()
+        @test_throws TaskFailedException @simulation begin
+            @schedule at 0.0 quickexit(s, false)
+            start_simulation()
+        end
+        @test (s.time_in_system.history.data, s.in_system.value) == ([2.0], 0)
+        s = ProcessStats()
+        @simulation begin
+            @schedule at 0.0 visit(s, Resource(1), 3.0; stop = true)
+            @test start_simulation() === true
+        end
+        @test (s.time_in_system.history.data, s.in_system.value) == ([3.0], 0)
+        # A process that is never started doesn't count
+        visit(s, Resource(1), 3.0)
+        @test s.in_system.value == 0
+    end
+
+    @testset "ProcessStats over several runs and resets" begin
+        r = Resource(1)
+        s = ProcessStats()
+        other = ProcessStats()
+        @simulation begin
+            @schedule at 0.0 visit(s, r, 10.0)
+            @schedule at 1.0 visit(s, r, 2.0)
+            @schedule at 2.0 dozer(other)
+            start_simulation(until = 4.0)
+            @test s.time_in_system.history.data == [4.0, 3.0]  # as they came
+            @test other.time_in_system.history.data == [2.0]
+            start_simulation(until = 6.0)
+            @test s.time_in_system.history.data == [6.0, 5.0]
+            @test reset_stats!(s) === s
+            @test (s.time_in_system.stats.n, s.in_system.value) == (0, 2)
+            start_simulation()
+            @test current_time() == 12.0
+        end
+        @test s.time_in_system.history.data == [10.0, 11.0]    # the full times
+        @test s.in_system.history.data == [2, 1, 0]
+        # Suspended for good, so still in the system
+        @test (other.in_system.value, other.time_in_system.history.data) == (1, [10.0])
+    end
+
+    @testset "the @stats of a process is checked" begin
+        e = try
+            @simulation begin
+                @schedule at 0.0 visit(ActivityStats(), Resource(1), 1.0)
+                start_simulation()
+            end
+        catch err
+            err.task.exception
+        end
+        @test e isa EventLoom.ProcessError && e.exception isa ArgumentError
+        @test occursin("must be a ProcessStats", e.exception.msg)
+        @test_throws ArgumentError @macroexpand @process f(x) begin
+            work(1.0)
+            @stats x
+        end
+        @test_throws ArgumentError @macroexpand @process f(x) begin
+            @stats x
+            @stats x
+        end
+        @test_throws ArgumentError @macroexpand @process f(x) begin
+            @stats
+        end
+    end
+
     @testset "Resource can skip its histories" begin
         r = Resource(1, "solo"; history = false)
         @simulation begin
@@ -1870,7 +1989,7 @@ end
             "current_trace", "current_trace!",
             "work", "hold", "suspend", "interrupt", "resume",
             "Resource", "request", "release",
-            "Variable", "ActivityStats", "increment!", "decrement!", "print_stats",
+            "Variable", "ActivityStats", "ProcessStats", "increment!", "decrement!", "print_stats",
             "reset_stats!",
             "plot_history",
             "greet", "seed"]))
