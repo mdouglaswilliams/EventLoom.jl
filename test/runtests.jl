@@ -397,6 +397,11 @@ end
         @test_throws ArgumentError @macroexpand @process f(::Int) begin 1 end
     end
 
+    @testset "@activity says it isn't supported" begin
+        @test_throws ArgumentError @macroexpand EventLoom.@activity f(x) begin 1 end
+        @test_throws ArgumentError @macroexpand EventLoom.@activity
+    end
+
     @testset "@simulation runs the body in a new simulation" begin
         @test EventLoom.current_simulation() === nothing
         sim, task, t = @simulation begin
