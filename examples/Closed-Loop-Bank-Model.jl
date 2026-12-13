@@ -127,7 +127,7 @@ function run_simulation(n1::Integer, n2::Integer)
                 global tellers = Resource(N_TELLERS, "tellers")
                 @schedule at 0.0 generator(n2)
                 start_simulation()
-                avg_wait.value = tellers.wait.stats.mean
+                avg_wait[] = tellers.wait.stats.mean
             end
         end
         print_stats(avg_wait, title="Average Wait Statistics")

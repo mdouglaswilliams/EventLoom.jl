@@ -1177,6 +1177,35 @@ end
         @test v.stats.mean == 2.0
     end
 
+    @testset "v[] reads and sets the value of a Variable" begin
+        v = Variable(1.0; data = :tally, history = true)
+        @test v[] === 1.0
+        @test (v[] = 3) == 3                 # an Int, converted to 3.0
+        @test v[] === v.value === 3.0
+        v[] += 2
+        v[] -= 1
+        @test v.history.data == [1.0, 3.0, 5.0, 4.0]
+        @test (v.stats.n, v.stats.max) == (4, 5.0)
+        @test setindex!(v, 4.0) === v
+        n = Variable(1; data = :tally)
+        @test_throws InexactError n[] = 2.5
+        @test (n[], n.stats.n) == (1, 1)     # nothing recorded
+        @test_throws MethodError n[1]
+
+        # Time-weighted, and within a resource
+        level = Variable(0)
+        @simulation begin
+            r = Resource(2)
+            @schedule at 1.0 Event("up", () -> (level[] += 4))
+            @schedule at 3.0 Event("down", () -> (level[] = 0))
+            @schedule at 4.0 Event("end", () -> nothing)
+            start_simulation()
+            @test (r.available[], r.allocated[], r.queue_length[]) == (2, 0, 0)
+        end
+        @test level.stats.n == 4.0
+        @test level.stats.mean ≈ 2.0         # 4 for 2 of the 4 time units
+    end
+
     @testset "Variable records values of any type, converted" begin
         w = Variable(0.0; data = :tally)
         w.value = 2.0

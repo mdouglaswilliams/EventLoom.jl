@@ -112,7 +112,7 @@ end
     end
     work(current_process_store(:unloading_time))
     remove!(dock, current_process())
-    cycle_time.value = current_time() - arrival_time
+    cycle_time[] = current_time() - arrival_time
     harbor_master(current_process(), :leaving)
     return nothing
 end

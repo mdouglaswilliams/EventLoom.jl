@@ -3,8 +3,8 @@
 ## Variables
 
 A [`Variable`](@ref) holds a value and keeps statistics on it as it changes.
-Set the value with `v.value = x`, [`increment!`](@ref) or
-[`decrement!`](@ref):
+Read the value with `v[]`, and set it with `v[] = x`, [`increment!`](@ref) or
+[`decrement!`](@ref). (`v.value` is the same as `v[]`.)
 
 ```@example statistics
 using EventLoom
@@ -38,7 +38,7 @@ waits = Variable{Float64}(data = :tally)
 
 @simulation begin
     for w in (2.0, 4.0, 9.0)
-        waits.value = w
+        waits[] = w
     end
 end
 
