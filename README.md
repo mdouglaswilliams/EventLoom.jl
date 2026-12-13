@@ -582,7 +582,7 @@ notice. That includes:
 |---|---|
 | [Process-Based-Bank-Model.jl](examples/Process-Based-Bank-Model.jl) | The bank above, with Distributions.jl for the random times and plots of the results |
 | [Event-Based-Bank-Model.jl](examples/Event-Based-Bank-Model.jl) | The same bank written with events only: arrivals, services and departures, with the tellers and a FIFO queue managed by hand |
-| [Activity-Based-Bank-Model.jl](examples/Activity-Based-Bank-Model.jl) | The same bank written with activities only: the time between arrivals and the service, each with its start, duration and stop. It gives the same results as the event-based model |
+| [Activity-Based-Bank-Model.jl](examples/Activity-Based-Bank-Model.jl) | The same bank written with activities only: the time between arrivals, and the service, which waits with `@when` for a teller. It gives the same results as the event-based model |
 | [Mixed-Bank-Model.jl](examples/Mixed-Bank-Model.jl) | The same bank with events for the arrivals and processes for the customers, who use a `Resource` for the tellers |
 | [Open-Loop-Bank-Model.jl](examples/Open-Loop-Bank-Model.jl) | The same bank with unlimited tellers, run 10,000 times to find how many tellers are needed for no customer to wait: an open-loop Monte Carlo model, with a nested `@simulation` for each run |
 | [Closed-Loop-Bank-Model.jl](examples/Closed-Loop-Bank-Model.jl) | The same bank with two tellers, run 10,000 times to find how long customers wait on average: a closed-loop Monte Carlo model, to compare with the open-loop one |
