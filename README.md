@@ -656,6 +656,8 @@ notice. That includes:
 | [Closed-Loop-Bank-Model.jl](examples/Closed-Loop-Bank-Model.jl) | The same bank with two tellers, run 10,000 times to find how long customers wait on average: a closed-loop Monte Carlo model, to compare with the open-loop one |
 | [Harbor-Model.jl](examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
 | [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages. These macros aren't exported, so the example imports them by name |
+| [Simple-Send-Accept-With-Arguments.jl](examples/Simple-Send-Accept-With-Arguments.jl) | The same lock, with an argument in the message: each process sends its name, and the lock process prints who gets the lock |
+| [Simple-Send-Accept-With-Return-Value.jl](examples/Simple-Send-Accept-With-Return-Value.jl) | The same lock, with a message that returns a value: each process sends its number, and gets back a string saying that it has the lock |
 
 The first four bank models follow the process-based, event-based and
 activity-based approaches, and a mix of processes and events, described in the

@@ -179,6 +179,21 @@ end
 
 # Processes for the message-passing tests below
 using EventLoom: @send, @accept
+@process sign_server(log) begin
+    for _ in 1:2
+        r = @accept c sign_of(x) begin
+            x > 0 && return "positive"
+            "other"
+        end
+        push!(log, "took $r")
+    end
+    return
+    push!(log, "never")                 # return here ends the process
+end
+@process asks_sign(s, x, log) begin
+    push!(log, @send s sign_of(x))
+end
+
 @process adder() begin
     r = @accept c add(x, y) begin
         work(1.0)                       # the body can take time
@@ -2450,6 +2465,18 @@ end
         @test states[] == (:accepting, :working)   # d waits for a message
         @test out[] === k                          # @accept's value is the caller
         @test RUN == ["2.0: let in", "2.0: knocked, got nothing"]
+    end
+
+    @testset "return in an @accept body ends only the body" begin
+        log = []
+        @simulation begin
+            s = @schedule now sign_server(log)
+            @schedule at 1.0 asks_sign(s, 3, log)
+            @schedule at 2.0 asks_sign(s, -3, log)
+            start_simulation()
+            @test s.state === :terminated
+        end
+        @test log == ["took positive", "positive", "took other", "other"]
     end
 
     @testset "a message waits until the receiver accepts it" begin
