@@ -129,6 +129,18 @@ function update!(stats::TalliedStats{T}, x::T) where {T<:Real}
     return nothing
 end
 
+"Set `stats` to the data in `saved`."
+function _restore!(stats::TalliedStats{T}, saved::TalliedStats{T}) where {T<:Real}
+    for name in fieldnames(TalliedStats)
+        setfield!(stats, name, getfield(saved, name))
+    end
+    return stats
+end
+
+"Return a copy of `stats` that later updates don't change."
+Base.copy(stats::TalliedStats{T}) where {T<:Real} =
+    _restore!(TalliedStats{T}(), stats)
+
 # Stats Operations
 
 # With no data, the mean and variance are undefined: NaN

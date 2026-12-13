@@ -51,7 +51,8 @@ Each resource keeps statistics in four [variables](statistics.md):
 A wait is recorded when the process gets its unit. A process still in the
 queue when [`start_simulation`](@ref) returns, for example when the run is
 stopped at a time limit, has the time it has waited so far recorded then, so
-the longest waits aren't left out.
+the longest waits aren't left out. If you call `start_simulation` again to
+continue the run, its full wait replaces that.
 
 The histories keep every change of value, for [`plot_history`](@ref), so they
 grow for as long as the simulation runs. For long runs that don't need plots,

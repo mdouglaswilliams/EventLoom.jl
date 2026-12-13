@@ -284,7 +284,8 @@ Each resource keeps statistics in four variables:
 
 - `available`, `allocated` and `queue_length` are weighted by time;
 - `wait` records one waiting time for each request. A process still queued
-  when the run ends has the time it has waited so far recorded then.
+  when the run ends has the time it has waited so far recorded then. If you
+  continue the run, its full wait replaces that.
 
 All but `available` also keep a history for [plotting](#plotting), which grows
 for as long as the simulation runs. For long runs, create the resource with
