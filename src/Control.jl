@@ -335,10 +335,11 @@ process.
 
 When the run ends, each process still waiting for a [`Resource`](@ref) has the
 time it has waited so far recorded in the resource's `wait` variable. So does
-each activity still waiting, in its [`ActivityStats`](@ref), if it has one.
+each activity still waiting, in its [`ActivityStats`](@ref), and each process
+still in the system, in its [`ProcessStats`](@ref), if it has one.
 
 Called again, after a stop or with a later `until`, it continues the run from where it stopped. The
-waits recorded for those still waiting are then replaced by their full waits.
+waits and times recorded for those are then replaced by the full ones.
 
 # Example
 ```julia

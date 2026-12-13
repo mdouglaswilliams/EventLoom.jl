@@ -17,8 +17,8 @@ which run over simulated time and are written as ordinary sequential code. Event
 
 - Schedules events, activities and processes on a simulated clock, in a repeatable order.
 - Lets processes wait, share resources, and interrupt and resume each other.
-- Collects statistics and histories of resources and variables as a simulation runs, and
-  plots the histories when Plots.jl is loaded.
+- Collects statistics and histories of resources, activities, processes and variables as a
+  simulation runs, and plots the histories when Plots.jl is loaded.
 - Runs simulations within simulations, for example for Monte Carlo models.
 
 It supports event-based, activity-based and process-based models, and mixtures of them. It
@@ -60,8 +60,8 @@ export work, hold, suspend, interrupt, resume
 export Resource, request, release
 
 # Variables and statistics
-export Variable, ActivityStats, increment!, decrement!, print_stats,
-       reset_stats!, plot_history
+export Variable, ActivityStats, ProcessStats, increment!, decrement!,
+       print_stats, reset_stats!, plot_history
 
 # Information
 export greet, seed
@@ -98,6 +98,7 @@ include("Control.jl")
 include("Rendezvous.jl")
 include("Variable.jl")
 include("ActivityStats.jl")
+include("ProcessStats.jl")
 include("Queue.jl")
 include("Resource.jl")
 

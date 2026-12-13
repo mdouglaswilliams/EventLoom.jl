@@ -49,7 +49,8 @@ A variable keeps its value type: `Variable(0)` holds integers, so use
 `Variable(0.0)` or `Variable{Float64}()` for real numbers.
 
 [Resources](resources.md#Statistics) keep their own statistics in variables, and
-so do [activities](activities.md#Statistics), in an [`ActivityStats`](@ref).
+so do [activities](activities.md#Statistics), in an [`ActivityStats`](@ref), and
+[processes](processes.md#Statistics), in a [`ProcessStats`](@ref).
 
 ## Reading the statistics
 

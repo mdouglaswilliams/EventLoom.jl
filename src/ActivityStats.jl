@@ -103,22 +103,24 @@ end
 _record_end_of_wait!(::Nothing, ::WaitingActivity) = nothing
 function _record_end_of_wait!(stats::ActivityStats, waiting::WaitingActivity)
     waiting.counted && decrement!(stats.queue_length, 1)
-    _record_wait!(stats, waiting)
+    _record_wait!(stats.wait, waiting)
     return nothing
 end
 
-"""
-    _waiting_by_stats(sim::Simulation)
+# The waiting activities that are counted in a queue length, by their statistics
+_waiting_by_stats(sim::Simulation) =
+    _by_stats(filter(waiting -> waiting.counted && !isnothing(waiting.stats),
+                     sim.waiting_activities))
 
-Return the waiting activities that are counted in a queue length, by their
-[`ActivityStats`](@ref).
 """
-function _waiting_by_stats(sim::Simulation)
-    groups = IdDict{ActivityStats, Vector{WaitingActivity}}()
-    for waiting in sim.waiting_activities
-        if waiting.counted && !isnothing(waiting.stats)
-            push!(get!(() -> WaitingActivity[], groups, waiting.stats), waiting)
-        end
+    _by_stats(items::Vector)
+
+Group `items` by the object in their `stats` field, keeping their order.
+"""
+function _by_stats(items::Vector{T}) where {T}
+    groups = IdDict{Any, Vector{T}}()
+    for item in items
+        push!(get!(() -> T[], groups, item.stats), item)
     end
     return groups
 end

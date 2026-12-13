@@ -266,6 +266,33 @@ end
 3.0: A finishes
 ```
 
+To record how many processes are in the system and how long each one stays,
+waiting included, create a `ProcessStats` and name it in `@stats`, as the first
+line of the process:
+
+```julia
+@process visitor(tellers, visits) begin
+    @stats visits
+    @with_resource tellers begin
+        work(5.0)
+    end
+end
+
+tellers = Resource(1, "teller")
+visits = ProcessStats("visitors")
+@simulation begin
+    @schedule at 0.0 visitor(tellers, visits)
+    @schedule at 1.0 visitor(tellers, visits)
+    start_simulation()
+end
+
+(visits.in_system.stats.mean, visits.time_in_system.stats.mean)
+```
+
+```
+(1.4, 7.0)
+```
+
 You can also stop and restart a process from outside it:
 
 - `notice = interrupt(p)` takes a working process `p` off the clock. It returns
@@ -586,7 +613,7 @@ end
 | Running | `start_simulation`, `stop_simulation`, `current_time`, `current_trace`, `current_trace!` |
 | Process control | `work`, `hold`, `suspend`, `interrupt`, `resume` |
 | Resources | `Resource`, `request`, `release` |
-| Statistics | `Variable`, `ActivityStats`, `increment!`, `decrement!`, `print_stats`, `reset_stats!`, `plot_history` |
+| Statistics | `Variable`, `ActivityStats`, `ProcessStats`, `increment!`, `decrement!`, `print_stats`, `reset_stats!`, `plot_history` |
 | Information | `greet` |
 | Random numbers | `seed` |
 

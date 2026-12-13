@@ -43,6 +43,8 @@ simulation.
       for processes still queued, so that continuing the run can replace them
 - `waiting_activities::Vector{WaitingActivity}`: the activities waiting for their
       `@when` condition, the one that has waited longest first
+- `visits::Base.IdSet{Any}`: the records of the processes in the system that are
+      recorded in a [`ProcessStats`](@ref)
 - `started::UInt64`: a number that shows which of two simulations began to
       run first, or 0 if it hasn't run
 - `left::Union{IdDict{Any, Float64}, Nothing}`: the time here when each
@@ -66,6 +68,7 @@ mutable struct Simulation
     resources::Base.IdSet{Any}       # Resource is defined later
     pending_waits::Vector{Any}       # of PendingWaits, also defined later
     waiting_activities::Vector{WaitingActivity}
+    visits::Base.IdSet{Any}          # of Visits, defined later
     started::UInt64
     left::Union{IdDict{Any, Float64}, Nothing}
     Simulation() = new(false,                        # running
@@ -82,6 +85,7 @@ mutable struct Simulation
                        Base.IdSet{Any}(),            # resources
                        Any[],                        # pending_waits
                        WaitingActivity[],            # waiting_activities
+                       Base.IdSet{Any}(),            # visits
                        0,                            # started
                        nothing)                      # left
 end

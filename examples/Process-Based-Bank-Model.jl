@@ -28,12 +28,16 @@
 # ## Results
 #
 # When every customer has left, the model prints statistics from the `tellers`
-# resource:
+# resource and from `visits`, a `ProcessStats` that each `customer` names in
+# `@stats`:
 #
 # - **allocation:** how many tellers were busy, weighted by time;
 # - **queue length:** how many customers were waiting, weighted by time, with a
 #   plot of its history;
-# - **wait time:** how long each customer waited for a teller, with a histogram.
+# - **wait time:** how long each customer waited for a teller, with a histogram;
+# - **customers in the bank:** how many customers were waiting or being served,
+#   weighted by time;
+# - **time in the bank:** how long each customer stayed, from arriving to leaving.
 #
 # ## Running it
 #
@@ -67,6 +71,7 @@ const MAX_SERVICE_TIME = 10.0
 const SEED = 42                # same results every run; change it for others
 
 tellers = nothing
+visits = nothing
 
 "Process to generate n customers arriving into the system."
 @process generator(n::Integer) begin
@@ -83,6 +88,7 @@ end
 
 "The ith customer into the system."
 @process customer(i::Integer) begin
+    @stats visits
     dist = Uniform(MIN_SERVICE_TIME, MAX_SERVICE_TIME)
     @with_resource tellers begin
         work(rand(dist))
@@ -100,6 +106,7 @@ function run_simulation(n::Integer)
     println("  Number of customers = $n")
     @simulation begin
         global tellers = Resource(N_TELLERS, "tellers")
+        global visits = ProcessStats("customers")
         @schedule at 0.0 generator(n)
         start_simulation()
         println("--- Simulation results after $(current_time()) minutes ---")
@@ -108,6 +115,8 @@ function run_simulation(n::Integer)
         plot_history(tellers.queue_length, title="Teller Queue Length History")
         print_stats(tellers.wait, title="Teller Queue Wait Time Statistics")
         plot_history(tellers.wait, title="Teller Queue Wait Time History")
+        print_stats(visits.in_system, title="Customers in the Bank Statistics")
+        print_stats(visits.time_in_system, title="Time in the Bank Statistics")
     end
 end
 

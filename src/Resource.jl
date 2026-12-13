@@ -36,12 +36,12 @@ Allocation(time::Float64, process::Process, units::Int64, priority::Float64) =
     Allocation(time, process, units, priority, false, false)
 
 """
-Record the wait of a queued request in `resource.wait`, or of a waiting activity
-in the `wait` of its statistics, once.
+Record in `wait`, once, the time since `queued.time`: the wait of a queued
+request or a waiting activity, or a process's time in the system.
 """
-function _record_wait!(owner, queued)
+function _record_wait!(wait::Variable{Float64}, queued)
     if !queued.recorded
-        owner.wait.value = current_time() - queued.time
+        wait.value = current_time() - queued.time
         queued.recorded = true
     end
     return nothing
@@ -194,7 +194,7 @@ function request(resource::Resource, units::Integer = 1; priority::Real = 0)
         # wait again behind the others with its priority
         if _can_take(resource, units, priority)
             allocate(resource, process, units)
-            _record_wait!(resource, queued)
+            _record_wait!(resource.wait, queued)
             return nothing
         end
     end
@@ -233,7 +233,7 @@ function _serve_queue!(resource::Resource)
         queued = popfirst!(resource.queue)
         # Record every wait, including zero waits, as request does (unless the
         # end of an earlier run recorded it already)
-        _record_wait!(resource, queued)
+        _record_wait!(resource.wait, queued)
         queued.granted = true
         decrement!(resource.queue_length, 1)
         allocate(resource, queued.process, queued.units)
@@ -281,15 +281,15 @@ end
     PendingWaits
 
 The waits recorded in `wait`, a variable of a resource or of the statistics of
-activities, at the end of a run for `queued`, the requests or activities that
-were still waiting, with the value, statistics and history
+activities or processes, at the end of a run for `queued`: the requests or
+activities that were still waiting, or the processes still in the system, with the value, statistics and history
 length the variable had before, so [`_retract_pending_waits!`](@ref) can take
 them out again. `recorded_in` is the statistics object they were recorded in,
 which [`reset_stats!`](@ref) replaces.
 """
 struct PendingWaits
     wait::Variable{Float64}
-    queued::Union{Vector{Allocation}, Vector{WaitingActivity}}
+    queued::Union{Vector{Allocation}, Vector{WaitingActivity}, Vector{Visit}}
     waits::Vector{Float64}
     value::Float64
     stats::TalliedStats{Float64}
@@ -302,43 +302,47 @@ end
 
 At the end of a run, record in each resource's `wait` the time waited so far
 by the processes still in its queue, so the statistics include them. Do the same
-for the activities still waiting that have statistics. If the run continues, [`_retract_pending_waits!`](@ref) takes them out again.
+for the activities still waiting, and the times of the processes still in the
+system, that have statistics. If the run continues, [`_retract_pending_waits!`](@ref) takes them out again.
 """
 function _record_pending_waits!(sim::Simulation)
     for resource in sim.resources
-        _record_pending_waits!(sim, resource, resource.queue)
+        _record_pending_waits!(sim, resource.wait, resource.queue)
     end
     for (stats, waiting) in _waiting_by_stats(sim)
-        _record_pending_waits!(sim, stats, waiting)
+        _record_pending_waits!(sim, stats.wait, waiting)
+    end
+    for (stats, visits) in _visits_by_stats(sim)
+        _record_pending_waits!(sim, stats.time_in_system, visits)
     end
     return nothing
 end
 
-function _record_pending_waits!(sim::Simulation, owner, queue)
+function _record_pending_waits!(sim::Simulation, wait::Variable{Float64}, queue)
     queued = filter(q -> !q.recorded, queue)
     isempty(queued) && return nothing
-    wait = owner.wait
     history = wait.history
     pending = PendingWaits(wait, queued,
                            [sim.time - q.time for q in queued],
                            wait.value, copy(wait.stats),
                            isnothing(history) ? 0 : length(history.data),
                            wait.stats)
-    foreach(q -> _record_wait!(owner, q), queued)
+    foreach(q -> _record_wait!(wait, q), queued)
     push!(sim.pending_waits, pending)
     return nothing
 end
 
-# Whether the wait ended between two runs. An activity only starts during one
+# Whether the wait ended between two runs. An activity only starts, and a
+# process only ends, during one
 _ended_wait(queued::Allocation) = queued.granted
-_ended_wait(::WaitingActivity) = false
+_ended_wait(::Union{WaitingActivity, Visit}) = false
 
 """
     _retract_pending_waits!(sim::Simulation)
 
 When a simulation is started again, take out the waits its last run recorded
-for processes still queued and activities still waiting, so each records its
-full wait when it gets a unit or starts, or its longer wait so far when this run ends. The wait of a process given a
+for processes still queued or in the system and activities still waiting, so
+each records its full wait when it gets a unit, starts or ends, or its longer wait so far when this run ends. The wait of a process given a
 unit between the runs is already complete, and stays.
 
 If the resource has recorded other waits since, in another simulation, its

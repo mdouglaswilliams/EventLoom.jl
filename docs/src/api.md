@@ -54,6 +54,7 @@ release
 ```@docs
 Variable
 ActivityStats
+ProcessStats
 increment!
 decrement!
 print_stats

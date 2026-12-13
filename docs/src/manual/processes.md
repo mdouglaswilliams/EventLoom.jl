@@ -47,6 +47,52 @@ end
 end
 ```
 
+## Statistics
+
+To record how many processes are in the system and how long each one stays,
+create a [`ProcessStats`](@ref) and name it in `@stats`, as the first line of the
+process. It can also be an argument of the process:
+
+```@example processes
+@process visitor(tellers, visits) begin
+    @stats visits
+    @with_resource tellers begin
+        work(5.0)
+    end
+end
+
+tellers = Resource(1, "teller")
+visits = ProcessStats("visitors")
+
+@simulation begin
+    @schedule at 0.0 visitor(tellers, visits)
+    @schedule at 1.0 visitor(tellers, visits)
+    start_simulation()
+end
+
+print_stats(visits.in_system; title = "Visitors in the bank")
+print_stats(visits.time_in_system; title = "Length of visit")
+```
+
+| Variable | Records |
+|---|---|
+| `in_system` | the processes that have started and not finished, weighted by time |
+| `time_in_system` | one time per process, from its start to its finish |
+
+The time in the system includes waiting. The second visitor waits 4 time units
+for the teller, and so stays for 9. The wait alone is in the resource's own
+[statistics](resources.md#Statistics).
+
+A process counts until its body ends for any reason. It still counts while it is
+interrupted or suspended, so a customer who is interrupted and never resumed
+stays in the system. One still in the system when the run ends has its time so
+far recorded then, and if you continue the run, its full time replaces that.
+
+Both variables keep a history, for [`plot_history`](@ref). For long runs, use
+`ProcessStats("visitors"; history = false)`. To leave out a warm-up period, use
+[`reset_stats!`](@ref). Create a new `ProcessStats` for each run of a model,
+unless you want the statistics of all the runs together.
+
 ## Process states
 
 A process is always in one of these states, which [tracing](running.md#Tracing)
