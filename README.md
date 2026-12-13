@@ -200,6 +200,12 @@ The stop can use variables set in the start, such as `teller`. The duration can
 be any expression, such as a random number, and is worked out when the activity
 starts. `@start` and `@stop` can be left out.
 
+To make an activity wait until a condition is true, add `@when` as its first
+section. With `@when !isempty(idle)`, a service scheduled while both tellers are
+busy starts when one of them is idle. The
+[manual](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/activities/#Waiting-for-a-condition)
+explains when conditions are checked.
+
 An activity can't wait for a resource or be interrupted. Use a process for
 that.
 

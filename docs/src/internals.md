@@ -16,6 +16,12 @@ StopSimulation
 ProcessError
 ```
 
+## Activities
+
+```@docs
+waiting_activities
+```
+
 ## Processes
 
 [`current_process`](@ref) and the process store let a process keep its own

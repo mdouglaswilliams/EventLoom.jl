@@ -22,8 +22,7 @@ which run over simulated time and are written as ordinary sequential code. Event
 - Runs simulations within simulations, for example for Monte Carlo models.
 
 It supports event-based, activity-based and process-based models, and mixtures of them. It
-doesn't support continuous models, or activities that start by themselves when a condition
-is met.
+doesn't support continuous models.
 
 EventLoom grew out of the [Racket Simulation Collection](https://planet.racket-lang.org/display.ss?package=simulation.plt&owner=williams),
 a combined discrete and continuous simulation engine for Racket (formerly known as PLT

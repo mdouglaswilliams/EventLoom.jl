@@ -380,6 +380,11 @@ than `until`, or it is stopped. Unless it is stopped, the clock ends at
 """
 function _run!(sim::Simulation, until::Float64)
     while sim.running
+        # Once nothing else is due now, start a waiting activity if one can
+        if !isempty(sim.waiting_activities) && isempty(sim.now_event_list) &&
+           _next_time(sim.future_event_list) > sim.time
+            _start_waiting!(sim) && continue
+        end
         until < Inf && isempty(sim.now_event_list) &&
             _next_time(sim.future_event_list) > until && break
         # The now event list first, then the future event list; when both are
@@ -392,8 +397,9 @@ function _run!(sim::Simulation, until::Float64)
         _listed!(element, nothing)   # off the list
         # Update the simulation time
         sim.time = notice.time
-        # If it is a simple event, or an activity's start or stop, execute it
-        if element isa Event || element isa Activity || element isa ActivityStop
+        # If it is a simple event, or one of an activity's, execute it
+        if element isa Event || element isa Activity ||
+           element isa ActivityStart || element isa ActivityStop
             if sim.trace
                 @printf("%9.3f: %s\n", sim.time, _trace_name(element))
             end

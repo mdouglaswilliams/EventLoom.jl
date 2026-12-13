@@ -366,8 +366,8 @@ EventLoom supports all three approaches, and models can mix them:
 | Event- and process-based | Events for the arrivals, processes for the customers | [Mixed-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Mixed-Bank-Model.jl) |
 | Activity-based | [`@activity`](@ref) defines the service, with the departure as its stop, which starts the next one | [Activity-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Activity-Based-Bank-Model.jl) |
 
-An activity starts when it is scheduled. EventLoom doesn't yet start activities by
-itself when a condition is met, such as a teller being free, so the model has to do that.
+An activity starts when it is scheduled, or, with `@when`, once a condition is met, such
+as a teller being free (see [Waiting for a condition](manual/activities.md#Waiting-for-a-condition)).
 Continuous and hybrid simulation are not supported yet.
 
 ### The bank example in EventLoom
