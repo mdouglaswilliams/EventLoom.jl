@@ -155,6 +155,6 @@ print_stats(bank.wait; title = "Wait time")
 print_stats(bank.queue_length; title = "Queue length")
 ```
 
-The [bank examples](../examples.md) build the same model in three ways, with
+The [bank examples](../examples.md) build the same model in four ways, with
 Distributions.jl for the random times. Two more run it thousands of times, as
 [Many runs](running.md#Many-runs) explains.

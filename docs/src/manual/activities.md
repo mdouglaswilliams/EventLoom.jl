@@ -65,12 +65,12 @@ line = Queue{Int}()                            # customers waiting
     @duration 2.0 + 8.0 * rand()               # uniform on [2, 10)
     @stop begin
         free[] += 1
-        isempty(line) || @schedule now serve(dequeue!(line))
+        isempty(line) || @schedule immediate serve(dequeue!(line))
     end
 end
 
 @activity arrivals(i, n) begin                 # customer i, then the next
-    @start free[] > 0 ? (@schedule now serve(i)) : enqueue!(line, i)
+    @start free[] > 0 ? (@schedule immediate serve(i)) : enqueue!(line, i)
     @duration -4.0 * log(rand())               # exponential, mean 4
     @stop i < n && @schedule now arrivals(i + 1, n)
 end
@@ -82,6 +82,10 @@ end
 
 print_stats(line.n; title = "Queue length")
 ```
+
+`@schedule immediate` starts the service before anything else due at the same
+time could take the teller. The
+[activity-based bank example](../examples.md) is a fuller version of this model.
 
 ## Activities, events and processes
 

@@ -364,7 +364,7 @@ EventLoom supports all three approaches, and models can mix them:
 | Event-based | [`@event`](@ref) defines the event classes; each event schedules the events that follow it | [Event-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Event-Based-Bank-Model.jl) |
 | Process-based | [`@process`](@ref) defines the customer's life cycle, and a [`Resource`](@ref) models the tellers | [Process-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Process-Based-Bank-Model.jl) |
 | Event- and process-based | Events for the arrivals, processes for the customers | [Mixed-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Mixed-Bank-Model.jl) |
-| Activity-based | [`@activity`](@ref) defines the service, with the departure as its stop, which starts the next one | [Activities](manual/activities.md#A-bank-with-activities) |
+| Activity-based | [`@activity`](@ref) defines the service, with the departure as its stop, which starts the next one | [Activity-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Activity-Based-Bank-Model.jl) |
 
 An activity starts when it is scheduled. EventLoom doesn't yet start activities by
 itself when a condition is met, such as a teller being free, so the model has to do that.
