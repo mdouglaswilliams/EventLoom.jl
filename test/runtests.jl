@@ -1446,6 +1446,45 @@ end
         @test FifoQueue{Int}(history = false).n.stats !== nothing
     end
 
+    @testset "PriorityQueue gives the highest priority first" begin
+        PQ, enqueue!, dequeue! = EventLoom.PriorityQueue, EventLoom.enqueue!,
+                                 EventLoom.dequeue!
+        q = PQ{String}()
+        @test enqueue!(q, "a") === q                # priority 0
+        enqueue!(q, "b"; priority = 2)
+        enqueue!(q, "c"; priority = -1)
+        EventLoom.add!(q, "d"; priority = 2)        # ties go in order of arrival
+        enqueue!(q, "e"; priority = 0.5)
+        enqueue!(q, "f"; priority = -0.0)           # ties with 0
+        enqueue!(q, "g")
+        @test (first(q), last(q), length(q), q.n.value) == ("b", "c", 7, 7)
+        EventLoom.remove!(q, "e")
+        @test_throws ArgumentError EventLoom.remove!(q, "z")
+        @test_throws ArgumentError enqueue!(q, "z"; priority = NaN)
+        @test (length(q), q.n.value) == (6, 6)      # unchanged by the errors
+        # e's priority went with it, so a new item still lands in its place
+        enqueue!(q, "h"; priority = 1)
+        @test [dequeue!(q) for _ in 1:7] == ["b", "d", "h", "a", "f", "g", "c"]
+        @test_throws ArgumentError dequeue!(q)
+        @test isempty(q) && isempty(q.priorities) && q.n.value == 0
+        @test PQ() isa PQ{Any}
+        @test PQ{Int}(history = false).n.history === nothing
+        # The same order as a stable sort
+        rng = MersenneTwister(1)
+        items = [(i, rand(rng, 1:5)) for i in 1:200]
+        q = PQ{Tuple{Int, Int}}()
+        foreach(item -> enqueue!(q, item; priority = item[2]), items)
+        @test [dequeue!(q) for _ in items] == sort(items; by = last, rev = true)
+        # Its length is weighted by time
+        q = PQ{Int}()
+        @simulation begin
+            @schedule at 0.0 EventLoom.Event("in", () -> enqueue!(q, 1))
+            @schedule at 3.0 EventLoom.Event("out", () -> dequeue!(q))
+            start_simulation(until = 4.0)
+        end
+        @test q.n.stats.mean == 0.75
+    end
+
     @testset "queue constructors and FifoQueue" begin
         @test Queue() isa Queue{Any}
         @test LifoQueue() isa LifoQueue{Any}
