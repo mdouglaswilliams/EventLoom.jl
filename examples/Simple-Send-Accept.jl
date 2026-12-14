@@ -6,8 +6,6 @@
 # `lock()`, work for a random time, and send `unlock()`. A process that sends
 # `lock()` while another holds the lock waits until the lock server accepts it.
 #
-# `@send` and `@accept` aren't exported yet, so they're imported by name.
-#
 # | Parameter | Value |
 # |---|---|
 # | Processes | `n = 10`, set by `run_simulation(10)` at the end |
@@ -16,7 +14,6 @@
 # | Random seed | `SEED = 42`, so every run gives the same results |
 
 using EventLoom
-using EventLoom: @send, @accept
 
 using Distributions: Uniform
 using Random

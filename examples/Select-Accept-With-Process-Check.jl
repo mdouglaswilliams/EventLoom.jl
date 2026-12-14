@@ -15,9 +15,6 @@
 # free, and the second while another process holds it. Both are refused, so the
 # results of the other processes are the same as in `Simple-Send-Accept.jl`.
 #
-# `@send`, `@accept` and `@select` aren't exported yet, so they're imported by
-# name.
-#
 # | Parameter | Value |
 # |---|---|
 # | Processes | `n = 10`, set by `run_simulation(10)` at the end |
@@ -27,7 +24,6 @@
 # | Random seed | `SEED = 42`, so every run gives the same results |
 
 using EventLoom
-using EventLoom: @send, @accept, @select
 
 using Distributions: Uniform
 using Random

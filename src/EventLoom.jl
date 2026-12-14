@@ -42,7 +42,7 @@ using Printf: @printf
 # Public API. Not exported on purpose: wait and schedule (Base exports both;
 # hold is the exported name for EventLoom.wait),
 # mean/variance/stddev (they clash with Statistics.jl; use v.stats.mean etc.),
-# the queues (they clash with DataStructures.jl), @send/@accept/@select (not ready),
+# the queues (they clash with DataStructures.jl),
 # and internal machinery, which stays reachable as EventLoom.name.
 
 # Modelling
@@ -58,6 +58,9 @@ export work, hold, suspend, interrupt, resume
 
 # Process control (from inside or outside a process)
 export cancel
+
+# Messages between processes
+export @send, @accept, @select
 
 # Resources
 export Resource, request, release

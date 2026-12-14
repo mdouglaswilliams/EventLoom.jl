@@ -12,8 +12,6 @@
 # `@send`. A `return` in the body ends only the body, not the lock server,
 # which goes on to accept `unlock`.
 #
-# `@send` and `@accept` aren't exported yet, so they're imported by name.
-#
 # | Parameter | Value |
 # |---|---|
 # | Processes | `n = 10`, set by `run_simulation(10)` at the end |
@@ -22,7 +20,6 @@
 # | Random seed | `SEED = 42`, so every run gives the same results |
 
 using EventLoom
-using EventLoom: @send, @accept
 
 using Distributions: Uniform
 using Random

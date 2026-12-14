@@ -528,7 +528,7 @@ Interrupt the execution of a waiting process and return its notice, to pass to
   with its priority. Its wait, from its first request, is recorded once it
   gets them, or when the run ends, as for a process in the queue. To take
   a process out of the queue for good, use [`cancel`](@ref).
-- A process waiting in `EventLoom.@accept` for a message stops waiting, and
+- A process waiting in [`@accept`](@ref) for a message stops waiting, and
   the notice's `time` is 0. Resumed, it waits again, and takes at once a
   message that arrived meanwhile. Messages sent to it while it is interrupted
   stay in its queue.
@@ -606,7 +606,7 @@ simulation carries on.
   in a `finally` block.
 - A `catch` in the process that catches every exception also catches this one,
   and the process carries on.
-- If it has been sent a message it hasn't answered, `EventLoom.@send` throws an
+- If it has been sent a message it hasn't answered, [`@send`](@ref) throws an
   `ArgumentError` in the sender.
 
 To give up a [`request`](@ref) after some time, use its `patience` instead. The

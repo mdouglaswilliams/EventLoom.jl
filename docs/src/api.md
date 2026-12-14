@@ -42,6 +42,17 @@ resume
 cancel
 ```
 
+## Messages between processes
+
+[Messages between processes](manual/processes.md#Messages-between-processes) in
+the manual shows how to use these.
+
+```@docs
+@send
+@accept
+@select
+```
+
 ## Resources
 
 ```@docs
