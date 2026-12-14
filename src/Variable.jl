@@ -19,8 +19,8 @@ include("History.jl")
     Variable(value; ...)
 
 A variable automatically maintains the history and statistics of its value over
-time. `Variable(value)` takes `T` from the value; without a value, the variable
-starts at `zero(T)`.
+time. `Variable(value)` takes `T` from the value, and `Variable{T}(value)` converts
+the value to `T`. Without a value, the variable starts at `zero(T)`.
 
 Read the value with `v[]` and set it with `v[] = x`, which records it; `v[] += x`
 works too. `v.value` is the same as `v[]`.
@@ -95,6 +95,15 @@ mutable struct Variable{T<:Real}
 end
 
 Variable(value::T; kwargs...) where {T<:Real} = Variable{T}(value; kwargs...)
+
+# A first value of another type is converted, as later ones are
+Variable{T}(value::Real; kwargs...) where {T<:Real} =
+    Variable{T}(convert(T, value); kwargs...)
+
+# Only the value, read without recording it: a variable refers to its simulation,
+# with everything scheduled there
+Base.show(io::IO, var::Variable) =
+    print(io, typeof(var), "(", getfield(var, :value), ")")
 
 """
     Var
@@ -291,7 +300,7 @@ Print the statistics of `var` under `title`: `min`, `max`, `n`, `mean`,
 Prints nothing if `var` keeps no statistics.
 """
 function print_stats(var::Variable;
-                     title::String="Statistics")
+                     title::AbstractString="Statistics")
     stats = var.stats
     if !isnothing(stats)
         print_stats(stats, title=title)
@@ -300,7 +309,7 @@ function print_stats(var::Variable;
 end
 
 function plot_history(var::Variable;
-                      file::Union{String, Nothing}=nothing,
+                      file::Union{AbstractString, Nothing}=nothing,
                       title="History")
     history = var.history
     isnothing(history) &&

@@ -51,7 +51,7 @@ Create a tallied variable without a value, as here. A value you give it, as in
 `Var(0.0; data = :tally)`, counts as the first observation.
 
 A variable keeps its value type: `Var(0)` holds integers, so use `Var(0.0)` or
-`Var{Float64}()` for real numbers.
+`Var{Float64}(0)` for real numbers.
 
 [Resources](resources.md#Statistics) keep their own statistics in variables, and
 so do [activities](activities.md#Statistics), in an [`ActivityStats`](@ref), and

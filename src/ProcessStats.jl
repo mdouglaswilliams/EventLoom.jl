@@ -63,7 +63,7 @@ struct ProcessStats
     name::String
     in_system::Variable{Int64}
     time_in_system::Variable{Float64}
-    ProcessStats(name::String = "process"; history::Bool = true) =
+    ProcessStats(name::AbstractString = "process"; history::Bool = true) =
         new(name,
             Variable{Int64}(0, history=history),
             Variable{Float64}(data=:tally, history=history))

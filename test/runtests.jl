@@ -1494,6 +1494,50 @@ end
         @test Var{Float64}(; data = :tally)[] === 0.0
     end
 
+    @testset "Variable{T} converts its first value, as later ones" begin
+        for v in (Variable{Float64}(0), EventLoom.Var{Float64}(0),
+                  Variable{Float64}(0; data = :tally, history = true))
+            @test v isa Variable{Float64}
+            @test v[] === 0.0
+            v[] = 2.5
+            @test v[] === 2.5
+        end
+        @test Variable{Float64}(3; data = :tally).stats.n == 1
+        @test_throws InexactError Variable{Int}(1.5)
+    end
+
+    @testset "variables and simulations are printed briefly" begin
+        sim = Simulation()
+        v = @simulation sim begin
+            v = Variable(2; history = true)
+            foreach(t -> (@schedule at t ping(t)), 1:50)
+            start_simulation(until = 20.0)
+            v
+        end
+        n = getfield(v, :prev_update)
+        @test sprint(show, v) == "Variable{Int64}(2)"
+        @test sprint(show, MIME"text/plain"(), v) == "Variable{Int64}(2)"
+        @test getfield(v, :prev_update) == n    # printing doesn't record
+        @test sprint(show, sim) == "Simulation at time 20.0"
+    end
+
+    @testset "names and titles can be any string" begin
+        name = SubString("bank tellers", 6)
+        @test Resource(1, name).name == "tellers"
+        @test Resource(name).name == "tellers"
+        @test ActivityStats(name).name == "tellers"
+        @test ProcessStats(name).name == "tellers"
+        # print_stats writes to stdout
+        out = mktemp() do path, io
+            redirect_stdout(io) do
+                print_stats(Variable(1); title = name)
+            end
+            flush(io)
+            read(path, String)
+        end
+        @test startswith(out, "tellers\n")
+    end
+
     @testset "Variable without a value can keep history" begin
         v = Variable{Float64}(; history = true)
         @test v.value == 0.0
@@ -3586,7 +3630,7 @@ using Plots
             start_simulation()
         end
         file = joinpath(dir, "accumulated.png")
-        @test plot_history(acc; file = file, title = "Steps") === nothing
+        @test plot_history(acc; file = SubString(file), title = SubString("Steps")) === nothing
         @test isfile(file)
 
         ints = Variable(1; data = :tally, history = true)  # bar per value

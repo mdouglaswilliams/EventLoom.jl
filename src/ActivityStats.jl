@@ -62,7 +62,7 @@ struct ActivityStats
     queue_length::Variable{Int64}
     wait::Variable{Float64}
     active::Variable{Int64}
-    ActivityStats(name::String = "activity"; history::Bool = true) =
+    ActivityStats(name::AbstractString = "activity"; history::Bool = true) =
         new(name,
             Variable{Int64}(0, history=history),
             Variable{Float64}(data=:tally, history=history),

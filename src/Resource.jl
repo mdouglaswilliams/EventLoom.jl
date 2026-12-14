@@ -99,7 +99,7 @@ mutable struct Resource
     wait::Variable{Float64}
     abandoned::Variable{Float64}
     registered_in::Any      # the last Simulation whose `resources` it joined
-    function Resource(units::Int64, name::String = "resource";
+    function Resource(units::Int64, name::AbstractString = "resource";
                       history::Bool = true)
         units >= 1 ||
             throw(ArgumentError("a resource needs at least 1 unit, got $units; " *
@@ -115,7 +115,7 @@ mutable struct Resource
             Variable{Float64}(data=:tally, history=history),
             nothing)
     end
-    function Resource(name::String = "resource"; history::Bool = true)
+    function Resource(name::AbstractString = "resource"; history::Bool = true)
         new(name,
             typemax(Int64),
             Variable{Int64}(typemax(Int64), data=:none),
