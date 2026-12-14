@@ -33,7 +33,15 @@ end
 
 [`request`](@ref) and [`release`](@ref) are the two halves of
 `@with_resource`, for when a unit is taken in one place and given back in
-another. `release` can also be called from an event.
+another. `release` can also be called from an event, or from a process that
+didn't take the unit.
+
+!!! warning
+    A resource doesn't keep track of who has its units. Releasing one that
+    another process is still using lets the next process in the queue have it too
+    soon. The error, if there is one, comes only later, when there are no units
+    left to release. Use `@with_resource` where you can: it releases exactly what
+    it took.
 
 `Resource("name")`, without a number of units, is unlimited: it never makes a
 process wait, and only counts the units in use.
