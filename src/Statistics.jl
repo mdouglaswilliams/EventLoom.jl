@@ -29,8 +29,8 @@ abstract type Stats{T<:Real} end
 Accumulates statistics of values over time, each weighted by how long it lasts.
 
 # Fields
-- `min::T` - the minimum value observed (or zero(T))
-- `max::T` - the maximum value observed (or zero(T))
+- `min::T` - the minimum value, of those that lasted for some time
+- `max::T` - the maximum value, of those that lasted for some time
 - `n::Float64` - the weighted number of values (i.e., total time)
 - `m::Float64` - the running (weighted) mean
 - `m2::Float64` - the running weighted sum of squared deviations from the mean
@@ -72,13 +72,13 @@ function update!(stats::AccumulatedStats{T}, x::T, t::Float64) where {T<:Real}
     if t < 0.0
         throw(ArgumentError("weight t cannot be negative, got $t"))
     end
-    # Until some time has passed, min and max follow the latest value
-    if stats.n > 0.0
-        stats.min = min(x, stats.min)
-        stats.max = max(x, stats.max)
-    else
+    if stats.n == 0.0
+        # Until some time has passed, min and max follow the latest value
         stats.min = x
         stats.max = x
+    elseif t > 0.0
+        stats.min = min(x, stats.min)
+        stats.max = max(x, stats.max)
     end
     t > 0.0 && _welford!(stats, x, t)
     return nothing

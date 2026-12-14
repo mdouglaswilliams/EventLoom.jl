@@ -1400,6 +1400,60 @@ end
         @test u.stats.mean == 100.0
     end
 
+    @testset "values that last no time aren't counted" begin
+        sets(v, values...) = Event("set", () -> foreach(x -> v[] = x, values))
+        # 50 and -50 are replaced at once, so only 1 and 2 last
+        v = Variable(1; history = true)
+        @simulation begin
+            @schedule at 5.0 sets(v, 50, -50, 1)
+            @schedule at 6.0 sets(v, 50, 2)
+            start_simulation(until = 10.0)
+        end
+        @test (v.stats.min, v.stats.max, v.stats.n) == (1, 2, 10.0)
+        @test v.history.data == [1, 2]
+        @test v.history.durations == [6.0, 4.0]
+
+        # The first value too, and one set just as the run ends, which is
+        # still the last entry of the history
+        v = Variable(9; history = true)
+        @simulation begin
+            @schedule at 0.0 sets(v, 8, 3)
+            @schedule at 4.0 sets(v, 7)
+            start_simulation()
+        end
+        @test (v.stats.min, v.stats.max, v.stats.n) == (3, 3, 4.0)
+        @test v.history.data == [3, 7]
+        @test v.history.durations == [4.0, 0.0]
+        @test v[] == 7
+
+        # Before any time has passed, they are the latest value
+        v = Variable(1)
+        v[] = 5
+        @test (v.stats.min, v.stats.max) == (5, 5)
+
+        # Every tallied value counts
+        v = Variable{Int}(data = :tally, history = true)
+        @simulation begin
+            @schedule at 1.0 sets(v, 50, 1)
+            start_simulation()
+        end
+        @test (v.stats.min, v.stats.max, v.history.data) == (1, 50, [50, 1])
+    end
+
+    @testset "a unit handed straight to the next process stays in use" begin
+        r = Resource(1)
+        @simulation begin
+            for i in 1:4
+                @schedule at 0.0 shopper(r, "s$i", 5.0)
+            end
+            start_simulation(until = 18.0)
+        end
+        @test (r.allocated.stats.min, r.allocated.stats.max) == (1, 1)
+        @test r.available.stats.max == 0
+        @test (r.allocated.history.data, r.allocated.history.durations) ==
+              ([1], [18.0])
+    end
+
     @testset "variance is never negative" begin
         st = EventLoom.TalliedStats{Float64}(0.1)
         EventLoom.update!(st, 0.1)
@@ -1435,9 +1489,9 @@ end
         @test acc.variance ≈ 3.0                 # (3*1 + 1*9) / 4
         @test acc.sum == 4e9 + 4
 
-        # A zero weight changes nothing but min and max
+        # A value that lasts no time changes nothing, not even min and max
         EventLoom.update!(acc, 5.0, 0.0)
-        @test (acc.n, acc.mean, acc.min) == (4.0, 1e9 + 1, 5.0)
+        @test (acc.n, acc.mean, acc.min) == (4.0, 1e9 + 1, 1e9)
         @test isnan(EventLoom.AccumulatedStats{Float64}().mean)
     end
 
@@ -1598,7 +1652,7 @@ end
         end
         @test RUN == ["0.0: a starts", "10.0: b starts", "10.0: c starts"]
         @test r.wait.history.data == [0.0, 9.0, 8.0]
-        @test r.allocated.history.data == [0, 2, 0, 2, 3, 1, 0]
+        @test r.allocated.history.data == [2, 3, 0]
         @test (r.available.value, r.allocated.value) == (3, 0)
         # An unlimited resource counts them
         u = Resource()
@@ -1735,7 +1789,7 @@ end
             @test s.in_system.value == 0
             if history
                 @test s.time_in_system.history.data == [5.0, 9.0, 5.0]
-                @test s.in_system.history.data == [0, 1, 2, 1, 0, 1, 0]
+                @test s.in_system.history.data == [1, 2, 1, 0, 1, 0]
             else
                 @test isnothing(s.in_system.history)
                 @test isnothing(s.time_in_system.history)
