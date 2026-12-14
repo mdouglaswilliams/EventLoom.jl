@@ -80,8 +80,8 @@ A taxonomy of simulations based on the method of time abstraction is shown below
 
 ![Simulation taxonomy](figures/simulation_taxonomy.png)
 
-A *(fixed) time step* simulation advances time by either fixed or varying time steps and
-executes the complete model at each time step. The model is specified in terms of time or
+A *time step* simulation advances time in steps, usually of a fixed size, and executes the
+complete model at each step. The model is specified in terms of time or
 delta time (from the previous time). This is the simplest time abstraction and is often
 used for simple games or visualizations where graphical aesthetics are more important than
 analytical results.
@@ -101,7 +101,8 @@ A taxonomy of simulations based on mathematical abstractions:
 - _deterministic_ — produces the same results for each set of inputs;
 - _stochastic_ — produces varying, but statistically relevant, results based on the
   statistical distributions of the inputs; and
-- _chaotic_ — produces (possibly widely) varying results for each set of inputs.
+- _chaotic_ — is deterministic, but so sensitive to its inputs that tiny changes in them
+  can produce widely different results.
 
 We are primarily interested in stochastic simulations.
 
@@ -180,7 +181,7 @@ event(s) scheduled for that time. This is the type of simulation most often used
 process or system analysis. One or more event lists maintain a list of the events
 scheduled to be executed.
 
-A discrete-event simulation is generally more efficient than a (fixed) time step
+A discrete-event simulation is generally more efficient than a time step
 simulation for two reasons:
 
 1. the control mechanism can skip (potentially large chunks of) simulated time between
@@ -188,7 +189,7 @@ simulation for two reasons:
 2. only the code for the event(s) scheduled at the simulated time is executed — as
    opposed to the whole model.
 
-Finally, a (fixed) time step simulation can easily be developed and executed using a
+Finally, a time step simulation can easily be developed and executed using a
 discrete-event simulation control strategy.
 
 ### Example: a bank with two tellers and a single queue
