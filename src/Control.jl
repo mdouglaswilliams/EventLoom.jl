@@ -372,6 +372,10 @@ still in the system, in its [`ProcessStats`](@ref), if it has one.
 Called again, after a stop or with a later `until`, it continues the run from where it stopped. The
 waits and times recorded for those are then replaced by the full ones.
 
+It can't be called from an event or process of the simulation it runs, which
+throws an error. To run a simulation within another, give it its own
+[`@simulation`](@ref).
+
 # Example
 ```julia
 @simulation begin
@@ -384,6 +388,9 @@ end
 """
 function start_simulation(; until::Real = Inf)
     sim = _sim()
+    sim.running &&
+        error("the simulation is already running: start_simulation can't be " *
+              "called from one of its events or processes")
     until >= sim.time ||
         throw(ArgumentError("until ($until) must not be earlier than the " *
                             "current time ($(sim.time))"))
@@ -624,7 +631,8 @@ function cancel(process::Process)
         throw(ArgumentError("$process is in another simulation, so it can't " *
                             "be cancelled in this one"))
     _stop_waiting!(sim, process)
-    if process.state === :created
+    # Not its state, which interrupt changes even before it has started
+    if !istaskstarted(process.task)
         process_state!(process, :terminated)
     else
         process.cancelling = true
