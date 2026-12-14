@@ -354,7 +354,8 @@ The bowl has to wait until the cup has been taken. Both happen at 1.0: the store
 accepts `take` and then `put` without a pause, and the sender it accepted last
 continues first.
 
-- A branch without `@when`, such as the one for `close`, is always open.
+- A branch without `@when`, such as the one for `close`, is always open. It
+  needs the `begin ... end` around it only if more lines follow the `@accept`.
 - The process takes the message that was sent first of those an open branch
   accepts, and waits if there is none. The others stay in the queue.
 - The rest of the branch runs after the message has been accepted. It is part

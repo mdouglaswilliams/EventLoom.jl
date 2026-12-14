@@ -659,6 +659,7 @@ notice. That includes:
 | [Simple-Send-Accept-With-Arguments.jl](examples/Simple-Send-Accept-With-Arguments.jl) | The same lock, with an argument in the message: each process sends its name, and the lock process prints who gets the lock |
 | [Simple-Send-Accept-With-Return-Value.jl](examples/Simple-Send-Accept-With-Return-Value.jl) | The same lock, with a message that returns a value: each process sends its number, and gets back a string saying that it has the lock |
 | [Select-Accept-With-State.jl](examples/Select-Accept-With-State.jl) | The same lock, written with `@select`: the lock server keeps track of whether the lock is held, and accepts `lock()` or `unlock()` accordingly |
+| [Select-Accept-With-Process-Check.jl](examples/Select-Accept-With-Process-Check.jl) | The same lock, which only the process that holds it can release: the lock server compares `caller` with the process it gave the lock to, and refuses any other |
 | [Select-Accept-Bounded-Buffer.jl](examples/Select-Accept-Bounded-Buffer.jl) | A producer and a consumer sharing a buffer with limited space. `@select` accepts `put` while there is room and `take` while there is something to take |
 
 The first four bank models follow the process-based, event-based and

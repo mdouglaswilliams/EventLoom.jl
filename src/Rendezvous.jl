@@ -220,7 +220,8 @@ function _select_branches(body)
         lines = exprs(branch)
         !isempty(lines) && _is_macro(lines[1], Symbol("@accept")) ||
             throw(ArgumentError("@select: each branch must start with " *
-                                "@accept, given $ex"))
+                                "@accept, given $ex. A branch of several " *
+                                "lines needs a begin ... end block around it"))
         sig = length(lines[1].args) >= 4 ? lines[1].args[4] : nothing
         Meta.isexpr(sig, :call) && sig.args[1] isa Symbol ||
             throw(ArgumentError("@select: @accept needs a caller and a " *
