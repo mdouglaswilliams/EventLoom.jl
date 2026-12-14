@@ -40,6 +40,22 @@ end
 _check_schedulable(::Simulation, _) = nothing     # events can be scheduled freely
 
 """
+    _check_can_schedule(sim::Simulation, element)
+
+Throw an `ArgumentError` if [`@schedule`](@ref) can't schedule `element`: if
+[`_check_wakeable`](@ref) does, or if it is an interrupted process. Scheduling
+that would skip the time it has left; [`resume`](@ref) keeps it.
+"""
+function _check_can_schedule(sim::Simulation, process::Process)
+    _check_wakeable(sim, process)
+    process.state === :interrupted &&
+        throw(ArgumentError("$process has been interrupted, so it can't be " *
+                            "scheduled: use resume to continue it"))
+    return nothing
+end
+_check_can_schedule(::Simulation, _) = nothing
+
+"""
     _check_wakeable(sim::Simulation, element)
 
 Throw an `ArgumentError` if a model can't schedule or resume `element`: if
@@ -138,14 +154,15 @@ them. See `@schedule at` below for the order of ties.
 Scheduling a process that has suspended itself (see [`suspend`](@ref)) wakes
 it. A process that has terminated, is already scheduled, or is waiting for a
 [`Resource`](@ref) or a message can't be scheduled: that throws an
-`ArgumentError`. To end such a wait early, use [`interrupt`](@ref).
+`ArgumentError`. To end such a wait early, use [`interrupt`](@ref). Nor can one
+that has been interrupted: continue it with [`resume`](@ref).
 """
 macro schedule(sym::Symbol, expr)
     if sym === :now
         return quote
             let element = $(esc(expr))
                 if isa(element, Process)
-                    _check_wakeable(_sim(), element)
+                    _check_can_schedule(_sim(), element)
                     schedule_now(element.notice)
                 else
                     schedule_now(Notice(current_time(), element))
@@ -157,7 +174,7 @@ macro schedule(sym::Symbol, expr)
         return quote
             let element = $(esc(expr))
                 if isa(element, Process)
-                    _check_wakeable(_sim(), element)
+                    _check_can_schedule(_sim(), element)
                     schedule_immediate(element.notice)
                 else
                     schedule_immediate(Notice(current_time(), element))
@@ -195,7 +212,7 @@ macro schedule(sym::Symbol, arg, expr)
             let element = $(esc(expr))
                 if isa(element, Process)
                     # Check before changing the notice, which may be on a list
-                    _check_wakeable(_sim(), element)
+                    _check_can_schedule(_sim(), element)
                     element.notice.time = $(esc(arg))
                     schedule(element.notice)
                 else
@@ -209,7 +226,7 @@ macro schedule(sym::Symbol, arg, expr)
             let element = $(esc(expr))
                 if isa(element, Process)
                     # Check before changing the notice, which may be on a list
-                    _check_wakeable(_sim(), element)
+                    _check_can_schedule(_sim(), element)
                     element.notice.time = current_time() + $(esc(arg))
                     schedule(element.notice)
                 else
@@ -434,11 +451,11 @@ function _run!(sim::Simulation, until::Float64)
             next = _next_time(sim.future_event_list)
             (next > until || next == Inf) && break
         end
-        # The now event list first, then the future event list; when both are
-        # empty, there are no more events
+        # The now event list first, then the future event list, which has a
+        # notice that isn't stale, or the loop would have ended above
         notice = isempty(sim.now_event_list) ?
-            _pop_live!(sim.future_event_list) : popfirst!(sim.now_event_list)
-        isnothing(notice) && break
+            _pop_live!(sim.future_event_list)::Notice :
+            popfirst!(sim.now_event_list)
         sim.notice = notice
         element = notice.element
         _listed!(element, nothing)   # off the list

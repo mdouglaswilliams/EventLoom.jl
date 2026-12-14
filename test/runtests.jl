@@ -579,7 +579,7 @@ end
             @schedule at 2.0 snatch(n, out)
             @schedule at 3.0 Event("again", () -> begin
                 left[] = out[].time
-                @schedule now n
+                EventLoom.schedule_now(out[])  # due now
                 err[] = try EventLoom.interrupt(n) catch e; e end
             end)
             start_simulation()
@@ -3139,6 +3139,28 @@ end
         @test occursin("waiting for a message", errs[2].msg)
         @test RUN == ["10.0: busy done", "10.0: busy let in",
                       "10.0: knocked, got nothing"]
+    end
+
+    @testset "an interrupted process can't be scheduled, only resumed" begin
+        for schedule_it in (p -> (@schedule now p), p -> (@schedule immediate p),
+                            p -> (@schedule at 1.0 p), p -> (@schedule at 6.0 p),
+                            p -> (@schedule in 2.0 p))
+            empty!(RUN)
+            @simulation begin
+                p = longjob()
+                @schedule at 0.0 p
+                @schedule at 4.0 Event("try", () -> begin
+                    notice = interrupt(p)
+                    err = try schedule_it(p) catch e; e end
+                    @test err isa ArgumentError && occursin("resume", err.msg)
+                    @test notice.time == 6.0       # the time left is kept
+                    @test p.state === :interrupted
+                    resume(p, notice)
+                end)
+                start_simulation()
+            end
+            @test RUN == ["10.0: longjob wakes"]
+        end
     end
 
     @testset "a resume that fails changes nothing" begin
