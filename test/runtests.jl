@@ -2680,6 +2680,18 @@ end
         @test_throws ArgumentError @macroexpand @select begin
             @accept c notacall
         end
+        # A line after an @accept needs a block around both
+        err = try
+            @macroexpand @select begin
+                @accept c ping()
+                x = 1
+            end
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin("given x = 1. A branch of several lines needs a begin",
+                       err.msg)
         # The macros can also be called by their full names
         @test (@macroexpand @select begin
             EventLoom.@accept c ping()
