@@ -23,8 +23,8 @@ abstract type Stats{T<:Real} end
 """
     AccumulatedStats{T<:Real} <: Stats{T}
 
-    AccumulatedStats()
-    AccumulatedStats(value::T)
+    AccumulatedStats{T}()
+    AccumulatedStats{T}(value::T)
 
 Accumulates statistics of values over time, each weighted by how long it lasts.
 
@@ -89,8 +89,8 @@ end
 """
     TalliedStats{T<:Real} <: Stats{T}
 
-    TalliedStats()
-    TalliedStats(value::T)
+    TalliedStats{T}()
+    TalliedStats{T}(value::T)
 
 Tally statistics of values, each counted once.
 

@@ -95,6 +95,9 @@ mutable struct Simulation
                        nothing)                      # left
 end
 
+"Prints the simulation and its time to the IO stream."
+Base.show(io::IO, sim::Simulation) = print(io, "Simulation at time ", sim.time)
+
 # The current simulation is kept in a constant, typed Ref rather than a plain
 # global, so code that reads it compiles to fast, type-stable code.
 const CURRENT_SIMULATION = Ref{Union{Simulation, Nothing}}(nothing)

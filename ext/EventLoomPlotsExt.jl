@@ -28,8 +28,8 @@ end
 
 "Plot an accumulated history with an optional title and save to file."
 function EventLoom.plot_history(hist::AccumulatedHistory{T};
-                                file::Union{String, Nothing} = nothing,
-                                title::String = "History") where {T<:Real}
+                                file::Union{AbstractString, Nothing} = nothing,
+                                title::AbstractString = "History") where {T<:Real}
     println("Displaying $title plot")
     flush(stdout)
     # Two points per value, at the start and the end of the time it lasted
@@ -57,8 +57,8 @@ Plot a tallied history as a discrete histogram with an optional title and
 save to file.
 """
 function EventLoom.plot_history(hist::TalliedHistory{T};
-                                file::Union{String, Nothing}=nothing,
-                                title::String="Histogram") where {T<:Integer}
+                                file::Union{AbstractString, Nothing}=nothing,
+                                title::AbstractString="Histogram") where {T<:Integer}
     _check_values(hist)
     low, high = extrema(hist.data) # minimum and maximum data values
     n = high-low+1 # range of data values
@@ -86,8 +86,8 @@ Plot a tallied history as a continuous histogram with an optional title and
 save to file.
 """
 function EventLoom.plot_history(hist::TalliedHistory{T};
-                                file::Union{String, Nothing}=nothing,
-                                title::String="Histogram") where {T<:Real}
+                                file::Union{AbstractString, Nothing}=nothing,
+                                title::AbstractString="Histogram") where {T<:Real}
     _check_values(hist)
     # Build the histogram
     p = histogram(hist.data, bins=100, title=title,
