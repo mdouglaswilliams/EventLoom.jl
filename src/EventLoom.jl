@@ -115,12 +115,13 @@ include("Queue.jl")
 include("Resource.jl")
 
 """
-    seed(ints::Integer...)
+    seed(int::Integer, ints::Integer...)
 
-Return a seed for a random number generator made from all of `ints`, for
-example a run number and a process number. Generators seeded from different
-numbers give different random numbers, and the same numbers always give the
-same ones. Each number must be from 0 to `typemax(UInt32)`.
+Return a seed for a random number generator made from one or more numbers,
+for example a run number and a process number. Generators seeded from different
+numbers give different random numbers, and the same numbers give the same ones
+with the same version of Julia. Another version may give others. Each number must be
+from 0 to `typemax(UInt32)`.
 
 # Example
 ```julia
@@ -129,8 +130,8 @@ rng = MersenneTwister(seed(run_number, i))   # for process i in this run
 work(rand(rng))
 ```
 """
-function seed(ints::Integer...)::Array{UInt32, 1}
-    return [UInt32(s) for s in ints]
+function seed(int::Integer, ints::Integer...)::Array{UInt32, 1}
+    return [UInt32(s) for s in (int, ints...)]
 end
 
 """

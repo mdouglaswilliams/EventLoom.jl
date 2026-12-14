@@ -92,7 +92,8 @@ end
 
 Display a plot of a history, and save it to `file` if one is given. An
 accumulated history is drawn as a step plot of value against time; a tallied
-history as a histogram (a bar per value for integer data).
+history as a histogram, with a bar per value for integers, unless they are spread
+over more than 1000 values.
 
 Throws an `ArgumentError` for a variable that keeps no history (create it with
 `history = true`) and for a tallied history with no values yet.

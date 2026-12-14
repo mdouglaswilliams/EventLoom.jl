@@ -1372,6 +1372,7 @@ end
         @test seed(1, 2, 3) == UInt32[1, 2, 3]
         @test seed(7) isa Vector{UInt32}
         @test_throws InexactError seed(-1)
+        @test_throws MethodError seed()     # no numbers, no seed
         draw(ints...) = rand(MersenneTwister(seed(ints...)))
         @test draw(1, 2) == draw(1, 2)
         @test draw(1, 2) != draw(2, 1)
@@ -3702,6 +3703,23 @@ using Plots
         file = joinpath(dir, "tallied-reals.png")
         @test plot_history(reals; file = file) === nothing
         @test isfile(file)
+
+        # Integers far apart don't get a bar each, which would take too much
+        # memory, and the range of small types doesn't overflow
+        function tally(values)
+            v = Variable{eltype(values)}(; data = :tally, history = true)
+            foreach(x -> v[] = x, values)
+            return v
+        end
+        for (i, values) in enumerate(([1, 50, 10^12], [typemin(Int), typemax(Int)],
+                                      Int8[-100, 100], [true, false, true],
+                                      [big(2)^70, big(2)^70 + 1]))
+            file = joinpath(dir, "wide-$i.png")
+            @test plot_history(tally(values); file = file) === nothing
+            @test isfile(file)
+        end
+        wide = tally([1, 50, 1_000_000])
+        @test (@allocated plot_history(wide)) < 100 * 2^20
 
         # Tallies with no values yet explain the problem
         for T in (Int, Float64)
