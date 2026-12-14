@@ -179,7 +179,7 @@ of all the runs together. If a run stops before every process has finished, a
 resource it used may still have units in use and processes in its queue. They
 stay there, so a process that asks for the resource in the next run may wait
 forever for units that nothing will release.
-[`EventLoom.waiting_processes`](@ref) shows such a process as `delayed`.
+[`waiting_processes`](@ref) shows such a process as `delayed`.
 
 Here is a bank with two tellers and 100 customers. Service takes between 2 and
 10 time units, and customers arrive on average every 4:

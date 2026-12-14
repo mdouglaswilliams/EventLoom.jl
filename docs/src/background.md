@@ -348,14 +348,14 @@ domain-specific language embedded in Julia. The terms above map onto it like thi
 
 | Concept | In EventLoom |
 |:--------|:-------------|
-| Event list | The simulation's list of scheduled events and processes, filled with [`@schedule`](@ref) and run in time order by [`start_simulation`](@ref) |
+| Event list | The simulation's list of scheduled events, activities and processes, filled with [`@schedule`](@ref) and run in time order by [`start_simulation`](@ref) |
 | Event | A function defined with [`@event`](@ref), which happens at an instant |
 | Activity | A function defined with [`@activity`](@ref), with a start, a duration and a stop |
 | Process | A function defined with [`@process`](@ref), written as sequential code that runs over simulated time using [`work`](@ref), [`hold`](@ref) and [`suspend`](@ref). Processes are coroutines (Julia tasks) |
 | Resource | A [`Resource`](@ref), which processes [`request`](@ref) and [`release`](@ref), and which records its queue and utilization |
 | Statistical analysis | [`Var`](@ref Variable)s and resources collect statistics as the simulation runs; [`print_stats`](@ref) and [`plot_history`](@ref) report them |
 | Monte Carlo runs | Repeated runs of a model, each in its own [`@simulation`](@ref) and with its own [`seed`](@ref) (see [Many runs](manual/running.md#Many-runs)) |
-| Communication between processes | Messages, sent with [`@send`](@ref) and accepted with [`@accept`](@ref) or [`@select`](@ref) (see [Messages between processes](manual/processes.md#Messages-between-processes)) |
+| Communication between processes | Messages, sent with [`@send`](@ref) and accepted with [`@accept`](@ref) or [`@select`](@ref) (see [Messages between processes](manual/messages.md)) |
 
 EventLoom supports all three approaches, and models can mix them:
 
@@ -411,44 +411,16 @@ the closed-loop model finds how long customers wait for two tellers.
 
 ## Why Julia
 
-Julia suits EventLoom because a discrete-event engine needs two things that
-usually pull against each other: code that is easy to write and read, and a run
-loop fast enough for millions of events. Julia gives both. Models read almost
-like pseudocode, and the JIT compiler turns them into native code that runs
-close to C speed, so you don't end up with a slow scripting front end over a
-compiled core. Julia's tasks are lightweight coroutines that can switch
-directly with `yieldto`, and they map onto the process-based approach, so each
-customer, teller or machine can be written as an ordinary sequential function
-that waits and resumes. Macros like `@process` and `@simulation` hide the
-scheduling details. The rest of the ecosystem, including plotting, statistics,
-random number generation and documentation, works with the engine without glue
-code.
+A simulation engine has to be fast, and its models should be easy to write and
+read. Julia lets EventLoom do both in one language:
 
-- **Speed without a second language:** The run loop, event list and resource
-  queues are written in Julia and compiled to native code. You don't need to
-  rewrite hot paths in C or C++, and type-stable code keeps dispatch overhead
-  low.
-- **Coroutines built in:** Julia's tasks let a process suspend in the middle of
-  a function and resume later. That's what lets EventLoom offer process-based
-  modeling without threads or callback chains.
-- **Macros for a modeling language:** [`@event`](@ref), [`@process`](@ref), [`@schedule`](@ref) and
-  [`@simulation`](@ref) give EventLoom a compact modeling syntax that still compiles to
-  plain Julia, so errors and stack traces point at the user's own code.
-- **Multiple dispatch:** Generic functions such as [`request`](@ref), [`release`](@ref) and
-  [`plot_history`](@ref) can be extended for new types without changing the engine.
-- **Package extensions:** Plots support lives in a separate extension that
-  loads only when Plots does, so the core package stays light.
-- **Numerical and statistics libraries:** Distributions.jl and the `Random`
-  standard library give models good random-variate generation right next to
-  the model, as the examples show.
-- **Reproducibility:** Seeded random number generators and Julia's package
-  manager, with `Project.toml` and `Manifest.toml`, make it easy to rerun a
-  model exactly.
-- **Interactive work:** The REPL, Pluto and Jupyter let modelers build up a
-  model step by step, look at its state and plot results in the same session.
-- **Documentation and testing:** Documenter runs the examples in this manual
-  when the docs are built, so they're checked against the current code every
-  time.
+- **Tasks** let a process stop in the middle of a function and carry on later, so
+  a process is written as ordinary sequential code.
+- **Macros** such as [`@process`](@ref) and [`@schedule`](@ref) make a small
+  modeling language that is still Julia, so a model can use any Julia code.
+- **Compilation** to native code means that the engine and the models don't need a
+  second, faster language.
+- **Packages** such as Distributions.jl and Plots.jl supply random times and plots.
 
 ### Origins
 

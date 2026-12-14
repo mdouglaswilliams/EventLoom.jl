@@ -16,6 +16,7 @@ The first release.
 - Resources, with several units, priorities and patience: `Resource`,
   `@with_resource`, `request` and `release`.
 - Messages between processes: `@send`, `@accept` and `@select`.
+- What is still waiting after a run: `waiting_processes` and `waiting_activities`.
 - Statistics: `Variable`, `ActivityStats` and `ProcessStats`, with plots of
   their histories when Plots.jl is loaded.
 - Runs: `@simulation`, which can be nested, `start_simulation`, with an `until`

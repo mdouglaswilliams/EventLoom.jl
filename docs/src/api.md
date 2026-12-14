@@ -40,12 +40,13 @@ suspend
 interrupt
 resume
 cancel
+waiting_processes
+waiting_activities
 ```
 
 ## Messages between processes
 
-[Messages between processes](manual/processes.md#Messages-between-processes) in
-the manual shows how to use these.
+[Messages between processes](manual/messages.md) in the manual shows how to use these.
 
 ```@docs
 @send

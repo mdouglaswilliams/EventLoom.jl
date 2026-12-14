@@ -16,12 +16,6 @@ StopSimulation
 ProcessError
 ```
 
-## Activities
-
-```@docs
-waiting_activities
-```
-
 ## Processes
 
 [`current_process`](@ref) and the process store let a process keep its own
@@ -29,7 +23,6 @@ data. The [harbor example](examples.md) uses both.
 
 ```@docs
 current_process
-waiting_processes
 process_store
 process_store!
 current_process_store

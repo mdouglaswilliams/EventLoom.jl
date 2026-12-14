@@ -137,7 +137,7 @@ Some things to keep in mind:
 - An activity whose condition is true can start before one that has waited
   longer, if that one's condition is false.
 - If only waiting activities are left, the run ends.
-  [`EventLoom.waiting_activities`](@ref)`()` returns them.
+  [`waiting_activities`](@ref)`()` returns them.
 - With many activities waiting, checking them all takes time.
 
 ## Statistics

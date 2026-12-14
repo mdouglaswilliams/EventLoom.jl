@@ -63,7 +63,7 @@ scheduled, in time order, until nothing is left or the simulation is stopped.
 - The **Manual** explains each part of a model, with examples:
   [events and scheduling](manual/events.md),
   [activities](manual/activities.md), [processes](manual/processes.md),
-  [resources](manual/resources.md),
+  [messages](manual/messages.md), [resources](manual/resources.md),
   [statistics and plotting](manual/statistics.md), and
   [running a simulation](manual/running.md), including stopping, tracing and
   doing many runs.

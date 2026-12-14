@@ -72,7 +72,8 @@ The [documentation](https://mdouglaswilliams.github.io/EventLoom.jl/dev/) has mu
 - The manual covers each part of a model:
   [events](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/events/),
   [activities](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/activities/),
-  [processes and messages](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/processes/),
+  [processes](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/processes/),
+  [messages](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/messages/),
   [resources](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/resources/),
   [statistics and plotting](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/statistics/), and
   [running a simulation](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/running/), many times if you need to.

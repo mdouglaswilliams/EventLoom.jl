@@ -46,6 +46,9 @@ end
 (waits.stats.n, waits.stats.mean, waits.stats.max)
 ```
 
+Create a tallied variable without a value, as here. A value you give it, as in
+`Var(0.0; data = :tally)`, counts as the first observation.
+
 A variable keeps its value type: `Var(0)` holds integers, so use `Var(0.0)` or
 `Var{Float64}()` for real numbers.
 
@@ -57,7 +60,8 @@ so do [activities](activities.md#Statistics), in an [`ActivityStats`](@ref), and
 
 `v.stats` has `min`, `max`, `n`, `mean`, `variance` and `stddev`. They can be
 read during the simulation or after it ends, and [`print_stats`](@ref) prints
-them all. For time-weighted data, `n` is the time covered:
+them all. For time-weighted data, `n` is the time covered. `variance` and
+`stddev` are those of the values themselves (they divide by `n`, not `n - 1`):
 
 ```@example statistics
 print_stats(in_bank; title = "People in the bank")
