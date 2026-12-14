@@ -26,7 +26,9 @@ doesn't support continuous models.
 
 EventLoom grew out of the [Racket Simulation Collection](https://planet.racket-lang.org/display.ss?package=simulation.plt&owner=williams),
 a combined discrete and continuous simulation engine for Racket (formerly known as PLT
-Scheme), and reimplements its discrete-event part. Julia was chosen for its macros, which
+Scheme), and reimplements its discrete-event part. It was developed from SimLynx, an
+earlier reimplementation in Julia by M. Douglas Williams and his students at the
+University of Colorado in Denver. Julia was chosen for its macros, which
 make a compact modeling language possible; its tasks, which keep a process's local state
 while it waits; and its statistics and random number libraries. The underlying architecture
 is different: the Simulation Collection implements processes with Scheme continuations,

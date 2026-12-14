@@ -1,0 +1,26 @@
+# Changelog
+
+Changes that affect models are listed here for each release. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). Until 1.0.0, a new minor version,
+such as 0.2.0, can break existing models.
+
+## [0.1.0] - Unreleased
+
+The first release.
+
+- Events, activities and processes: `@event`, `@activity`, `@process` and
+  `@schedule`.
+- Process control: `work`, `hold`, `suspend`, `interrupt`, `resume` and
+  `cancel`.
+- Resources, with several units, priorities and patience: `Resource`,
+  `@with_resource`, `request` and `release`.
+- Messages between processes: `@send`, `@accept` and `@select`.
+- Statistics: `Variable`, `ActivityStats` and `ProcessStats`, with plots of
+  their histories when Plots.jl is loaded.
+- Runs: `@simulation`, which can be nested, `start_simulation`, with an `until`
+  time, and `stop_simulation`.
+
+The package was called SimEngine before this release.
+
+[0.1.0]: https://github.com/mdouglaswilliams/EventLoom.jl/releases/tag/v0.1.0
