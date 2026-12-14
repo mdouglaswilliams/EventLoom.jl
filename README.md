@@ -97,17 +97,21 @@ CI runs the tests and the examples, and builds the documentation, for every pull
 request. To pick up changes to the source without restarting Julia, load
 [Revise.jl](https://github.com/timholy/Revise.jl) before EventLoom.
 
+## Origins
+
+EventLoom is based on SimLynx, a Julia reimplementation of the Racket
+Simulation Collection by M. Douglas Williams and his students at the
+University of Colorado Denver. [Contributors.txt](Contributors.txt) lists the
+people who have contributed.
+
 ## Use of AI
 
-The original Julia code was developed by M. Douglas Williams and his students
-at the University of Colorado in Denver as a project named SimLynx. This was
-a reimplementation of the Racket Simulation Collection. EventLoom was
-developed from the original SimLynx code with the help of [Claude Code](https://claude.com/claude-code),
-an AI coding tool, which reviewed and contributed to the code and wrote tests
-and documentation. Claude also automated much of the development workflow.
-The commits it contributed to name it as a co-author.
-
-[Contributors.txt](Contributors.txt) lists the people who have contributed.
+EventLoom was developed from SimLynx with the help of
+[Claude Code](https://claude.com/claude-code), an AI coding tool. Claude wrote
+much of the code, tests and documentation, reviewed the code, and automated
+much of the development workflow. The commits it contributed to, which so far
+are all of them, name it as a co-author. M. Douglas Williams directed the
+work.
 
 ## License
 
