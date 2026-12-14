@@ -2764,6 +2764,7 @@ end
             "current_trace", "current_trace!",
             "work", "hold", "suspend", "interrupt", "resume", "cancel",
             "@send", "@accept", "@select",
+            "waiting_processes", "waiting_activities",
             "Resource", "request", "release",
             "Variable", "Var", "ActivityStats", "ProcessStats", "increment!", "decrement!",
             "print_stats", "reset_stats!",

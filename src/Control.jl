@@ -360,7 +360,7 @@ given to [`stop_simulation`](@ref), or `nothing`.
 With `until`, the run ends at that time: everything due up to and including
 `until` runs, later events and processes stay scheduled, and the clock is set
 to `until`, even if nothing is left to run. Processes that nothing can wake don't
-keep the run going; [`EventLoom.waiting_processes`](@ref) lists them. A simulation stopped before then
+keep the run going; [`waiting_processes`](@ref) lists them. A simulation stopped before then
 keeps the time it was stopped. `until` can't be earlier than the current time.
 
 An error in an event stops the run and is rethrown. An error in a process

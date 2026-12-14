@@ -22,9 +22,10 @@ slurped (`xs...`) and keyword arguments, like any function.
 
 ## Scheduling
 
-[`@schedule`](@ref) puts an event, or a process, on the simulation's clock:
+[`@schedule`](@ref) puts an event, an [activity](activities.md) or a
+[process](processes.md) on the simulation's clock:
 
-| | Runs the event or process |
+| | Runs it |
 |---|---|
 | `@schedule at t f(...)` | at time `t` |
 | `@schedule in dt f(...)` | `dt` time units from now |
@@ -34,7 +35,8 @@ slurped (`xs...`) and keyword arguments, like any function.
 Nothing runs until [`start_simulation`](@ref) is called. It runs everything
 scheduled in time order, and moves the clock, read with
 [`current_time`](@ref), to each event's time as it runs it. You can't schedule
-anything for a time earlier than the clock.
+anything for a time earlier than the clock, and something scheduled for `Inf`
+never runs.
 
 Things scheduled for the same time run in the order they were scheduled:
 

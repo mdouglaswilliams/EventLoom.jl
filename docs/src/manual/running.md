@@ -33,7 +33,12 @@ error is rethrown as a `TaskFailedException` that wraps it.
 
 [`start_simulation`](@ref) runs everything scheduled, in time order, until
 nothing is left or the simulation is stopped. It can be called again in the
-same simulation, after scheduling more, to carry on from where the clock is.
+same simulation, after scheduling more, to carry on from where the clock is. It
+can't be called from an event or process of the simulation it is running.
+
+When nothing is left to run, some processes may still be waiting.
+[`waiting_processes`](@ref) lists them (see
+[Processes that are stuck](processes.md#Processes-that-are-stuck)).
 
 An error in an event or a process stops the run and is rethrown; an error in
 a process comes as a [`EventLoom.ProcessError`](@ref EventLoom.ProcessError) that names
@@ -203,6 +208,20 @@ print_stats(waits; title = "Average wait over 1000 runs")
 ```
 
 The averages vary a lot from run to run, so a single run could mislead you. The
+mean over many runs is more certain. This gives an approximate 95% confidence
+interval for it:
+
+```@example running
+s = waits.stats
+margin = 1.96 * s.stddev / sqrt(s.n - 1)
+println(round(s.mean; digits = 2), " ± ", round(margin; digits = 2))
+```
+
+It divides by `n - 1` because `stddev` is that of the values themselves, not an
+estimate from a sample. The runs are independent, which the formula needs. The
+waits within one run aren't, so don't use it on those.
+
+The
 [open-loop and closed-loop bank examples](../examples.md) do 10,000 runs each.
 
 Do the runs one after another, as here. Simulations can't run at the same time
@@ -216,9 +235,12 @@ standard library.
 To save time and memory in long runs:
 
 - Create resources with `history = false` if you don't need to plot them (see
-  [Resource statistics](resources.md#Statistics)). Variables keep no history
-  unless you ask for one.
+  [Resource statistics](resources.md#Statistics)). Do the same for
+  `ActivityStats` and `ProcessStats`. Variables keep no history unless you ask for
+  one.
 - Leave tracing off.
 
-The number of events waiting to run matters little: scheduling an event takes
-time proportional to the logarithm of that number.
+A run slows down as more events and processes are scheduled at once, and
+processes slow down more than events. In the repository's benchmark, going from 10
+to 100,000 of them makes an event take about 4 times as long, and a step of a
+process about 25 times.

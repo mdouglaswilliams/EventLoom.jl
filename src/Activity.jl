@@ -193,7 +193,7 @@ function _can_start(waiting::WaitingActivity)
 end
 
 """
-    EventLoom.waiting_activities(sim = current_simulation())
+    waiting_activities(sim = current_simulation())
 
 Return the activities that are waiting for their `@when` condition (see
 [`@activity`](@ref)), the one that has waited longest first. After a run, it
@@ -273,7 +273,7 @@ so each sees what the last one changed. The condition:
   [`current_time`](@ref) doesn't wake the activity by itself.
 
 A run ends when only waiting activities are left, as nothing can change their
-conditions. [`EventLoom.waiting_activities`](@ref) lists them.
+conditions. [`waiting_activities`](@ref) lists them.
 
 With `@stats`, the activity is recorded in `stats`, an [`ActivityStats`](@ref):
 how long it waits, and when it is in progress. `stats` can use the arguments.

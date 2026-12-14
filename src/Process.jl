@@ -169,7 +169,7 @@ function _process_ended!()
 end
 
 """
-    EventLoom.waiting_processes(sim = current_simulation())
+    waiting_processes(sim = current_simulation())
 
 Return the processes that have started and not ended, in the order they started,
 without the one that is running. After a run with nothing left to do, they are
