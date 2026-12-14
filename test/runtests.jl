@@ -294,6 +294,7 @@ end
     @accept c knock()
     note("busy let in")
 end
+@process nester(f) begin f() end
 @process napper() begin
     EventLoom.suspend()
     note("napper wakes")
@@ -1120,23 +1121,23 @@ end
 
     @testset "@simulation runs the body in a new simulation" begin
         @test EventLoom.current_simulation() === nothing
-        sim, task, t = @simulation begin
+        sim, task, control, t = @simulation begin
             (EventLoom.current_simulation(), current_task(),
-             EventLoom.current_time())
+             EventLoom.control_task(), EventLoom.current_time())
         end
         @test sim isa Simulation
-        @test sim.control_task === task     # control task is the body's task
+        @test control === task              # control task is the body's task
         @test t == 0.0
         @test EventLoom.current_simulation() === nothing  # restored afterwards
     end
 
     @testset "@simulation sim uses the given simulation" begin
         mysim = Simulation()
-        sim, task = @simulation mysim begin
-            (EventLoom.current_simulation(), current_task())
+        sim, task, control = @simulation mysim begin
+            (EventLoom.current_simulation(), current_task(), mysim.control_task)
         end
         @test sim === mysim
-        @test mysim.control_task === task   # set when the run starts
+        @test control === task              # set when the run starts
         @test task !== current_task()
         @test EventLoom.current_simulation() === nothing
         # The simulation expression is evaluated in the caller's scope
@@ -1155,6 +1156,75 @@ end
         @test seen[1] === inner
         @test seen[2] === outer             # outer restored after inner
         @test EventLoom.current_simulation() === nothing
+    end
+
+    @testset "simulations can't run in different tasks at once" begin
+        go = Base.Event()
+        clock(t) = @simulation begin
+            @schedule at t Event("wait", () -> Base.wait(go))
+            start_simulation()
+            current_time()
+        end
+        first = @async clock(5.0)
+        yield()
+        err = try @simulation(current_time()) catch e; e end
+        @test err isa ErrorException
+        @test occursin("another task", sprint(showerror, err))
+        notify(go)
+        @test fetch(first) == 5.0               # it is not disturbed
+        @test EventLoom.current_simulation() === nothing
+        @test clock(100.0) == 100.0             # nor is a later one
+
+        # Nesting, in the body, an event and a process, still works
+        inner() = @simulation begin
+            @schedule at 7.0 Event("e", () -> nothing)
+            start_simulation()
+            current_time()
+        end
+        times = Float64[]
+        @simulation begin
+            push!(times, inner())
+            @schedule at 1.0 Event("event", () -> push!(times, inner(), current_time()))
+            @schedule at 2.0 nester(() -> push!(times, inner(), current_time()))
+            start_simulation()
+        end
+        @test times == [7.0, 7.0, 1.0, 7.0, 2.0]
+    end
+
+    @testset "an interrupted simulation doesn't block the next" begin
+        # As Ctrl-C does when the simulation is waiting for real time
+        go = Base.Event()
+        t = @async @simulation Base.wait(go)
+        yield()
+        schedule(t, InterruptException(); error = true)
+        @test_throws TaskFailedException fetch(t)
+        @test EventLoom.current_simulation() === nothing
+        @test (@simulation current_time()) == 0.0
+        notify(go)
+        yield()
+        @test EventLoom.current_simulation() === nothing
+    end
+
+    @testset "a simulation can be entered again in its own body" begin
+        empty!(RUN)
+        sim = Simulation()
+        @simulation sim begin
+            @schedule at 1.0 nester(() -> (work(0.5); note("worked")))
+            @simulation sim @schedule at 2.0 ping(2)
+            restored = sim.control_task === current_task()
+            @test restored
+            restored && start_simulation()      # or it would never return
+        end
+        @test RUN == ["1.5: worked", "2.0: ping 2"]
+    end
+
+    @testset "the process store explains that it needs a process" begin
+        for f in (() -> EventLoom.current_process_store(:a),
+                  () -> EventLoom.current_process_store!(:a, 1))
+            err = @simulation try f() catch e; e end
+            @test err isa ErrorException
+            @test occursin("within a process", sprint(showerror, err))
+        end
     end
 
     @testset "@simulation rethrows errors and still restores" begin

@@ -13,15 +13,15 @@
 """
     CallName(f, args, kwargs)
 
-The name of an event or process made by [`@event`](@ref) or [`@process`](@ref):
-the function name `f`, a tuple of positional argument values, and a tuple of
+The name of an event, activity or process made by [`@event`](@ref),
+[`@activity`](@ref) or [`@process`](@ref): the function name `f`, a tuple of positional argument values, and a tuple of
 `name => value` pairs for the keyword arguments. The string, such as
 `"arrive(Bob, 3; priority=2)"`, is built only when it is needed, for tracing
-or printing, so creating events and processes stays fast.
+or printing, so creating them stays fast.
 
-An argument that is long when printed is shortened. The arguments are shown as they
-are when the name is read, which for a mutable
-argument may differ from when the event or process was created.
+An argument that is long when printed is shortened. The arguments are shown as
+they are when the name is read, which for a mutable argument may differ from when
+the event, activity or process was created.
 """
 struct CallName{A<:Tuple, K<:Tuple}
     f::String
@@ -32,7 +32,7 @@ end
 """
     _call_name(f, args, kwargs)
 
-Build the trace name of an event or process, e.g.
+Build the trace name of an event, activity or process, e.g.
 `"arrive(Bob, 3; priority=2)"`, from the function name, a tuple of positional
 argument values, and a tuple of `name => value` pairs for the keyword arguments.
 """
