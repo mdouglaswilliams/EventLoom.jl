@@ -1257,6 +1257,50 @@ end
         @test out == "    0.000: Process idle() [working]\n"
     end
 
+    @testset "@schedule immediate runs a process before what is already due" begin
+        # q has suspended itself, and p hasn't started
+        empty!(RUN)
+        p = nester(() -> note("p starts"))
+        q = nester(() -> (suspend(); note("q wakes")))
+        @simulation begin
+            @schedule at 0.0 q
+            @schedule at 1.0 Event("go", () -> begin
+                @schedule now ping("now")
+                @schedule immediate p
+                @schedule immediate q
+                note("go ends")
+            end)
+            @schedule at 1.0 ping("at 1")
+            start_simulation()
+        end
+        @test RUN == ["1.0: go ends", "1.0: q wakes", "1.0: p starts",
+                      "1.0: ping now", "1.0: ping at 1"]
+    end
+
+    @testset "@schedule explains an unknown word" begin
+        for (call, expected) in ((:(@schedule soon ping(1)), "'now' or 'immediate'"),
+                                 (:(@schedule after 1.0 ping(1)), "'at' or 'in'"))
+            err = try macroexpand(@__MODULE__, call) catch e; e end
+            err isa LoadError && (err = err.error)
+            @test err isa ArgumentError
+            @test occursin(expected, err.msg)
+        end
+    end
+
+    @testset "a notice without anything to run stops the run" begin
+        # @schedule refuses this, but the internal schedule doesn't
+        err = try
+            @simulation begin
+                EventLoom.schedule(Notice(1.0, nothing))
+                start_simulation()
+            end
+        catch e
+            e.task.exception
+        end
+        @test err isa ErrorException
+        @test occursin("not an Event", err.msg)
+    end
+
     @testset "@schedule explains what it can't schedule" begin
         # Checked by the @schedule itself, in each form, and not during the run
         nothings = (() -> @schedule(at, 1.0, nothing), () -> @schedule(in, 1.0, nothing),
@@ -1561,6 +1605,25 @@ end
             read(path, String)
         end
         @test startswith(out, "tellers\n")
+    end
+
+    @testset "Variable explains bad options and fields" begin
+        for make in (() -> Variable(0; data = :sum), () -> Variable{Int}(; data = :sum))
+            err = try make() catch e; e end
+            @test err isa ArgumentError
+            @test occursin("got sum", err.msg)
+        end
+        v = Variable(0)
+        @test_throws ArgumentError v.mean           # it is v.stats.mean
+        @test_throws ArgumentError v.mean = 1
+    end
+
+    @testset "a value can't last a negative time" begin
+        stats = EventLoom.AccumulatedStats{Int}(1)
+        history = EventLoom.AccumulatedHistory{Int}(1)
+        @test_throws ArgumentError EventLoom.update!(stats, 2, -1.0)
+        @test_throws ArgumentError EventLoom.update!(history, 2, -1.0)
+        @test (stats.n, stats.max, history.data) == (0.0, 1, [1])   # unchanged
     end
 
     @testset "Variable without a value can keep history" begin
@@ -2676,6 +2739,24 @@ end
         @test isnothing(Resource().abandoned.stats)
     end
 
+    @testset "the trace shows a process giving up" begin
+        out = mktemp() do path, io
+            redirect_stdout(io) do
+                @simulation begin
+                    current_trace!(true)
+                    r = Resource(3, "cranes")
+                    @schedule at 0.0 taker(r, "a", 3, 0, 9.0)
+                    @schedule at 1.0 patient(r, "b", 2.0, 1.0; n = 2)
+                    start_simulation()
+                end
+            end
+            close(io)
+            read(path, String)
+        end
+        @test occursin(r"    3\.000: Process patient\(.*\) \[delayed\] gave up on 2 units of Resource cranes\n",
+                       out)
+    end
+
     @testset "patience is checked" begin
         for t in (-1, NaN)
             e = try
@@ -3473,6 +3554,24 @@ end
         end) isa Expr
     end
 
+    @testset "a process waiting for a reply can't be interrupted" begin
+        # p accepts s's message at 0 and answers at 5
+        empty!(RUN)
+        err = Ref{Any}(nothing)
+        @simulation begin
+            p = slow_answer(false)
+            s = careful("s", p)
+            @schedule at 0.0 p
+            @schedule at 0.0 s
+            @schedule at 2.0 Event("try", () ->
+                (err[] = try interrupt(s) catch e; e end))
+            start_simulation()
+        end
+        @test err[] isa ArgumentError
+        @test occursin("can't be interrupted", err[].msg)
+        @test RUN == ["5.0: s let in", "6.0: slow_answer ends"]     # unaffected
+    end
+
     @testset "interrupt takes a process out of an @accept wait" begin
         # Interrupted at 1, sent a message at 2 that waits in its queue, and
         # resumed at 3, when it takes the message at once
@@ -3529,6 +3628,7 @@ end
         @test_throws ArgumentError @macroexpand @accept c knock(x)
         @test_throws ArgumentError @macroexpand @accept c notacall begin 1 end
         @test_throws ArgumentError @macroexpand @send p notacall
+        @test_throws ArgumentError @macroexpand @send 3 knock()
     end
 
     @testset "a Variable used in several simulations gathers all their data" begin
