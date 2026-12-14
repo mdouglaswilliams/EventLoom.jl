@@ -241,7 +241,8 @@ end
 Only a process that isn't waiting for something else can be woken this way.
 Scheduling a process that is working, has finished, or is waiting for a
 [resource](resources.md) or a [message](messages.md) throws an
-`ArgumentError`.
+`ArgumentError`. So does scheduling one that has been interrupted, which would
+skip the time it has left: use [`resume`](@ref).
 
 ## Processes that are stuck
 
