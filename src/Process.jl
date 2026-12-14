@@ -238,6 +238,11 @@ state whose body runs later, as a task, when the simulation starts it. The
 process name is the call with its argument values, e.g. `customer(Bob, 3)`, and
 is used in tracing.
 
+Each process has its own variables. But if `@process` is used inside a function,
+or another block with local variables, a variable of the same name there is used
+instead, and all the processes share it. Write `local x = ...` in the body to
+avoid that.
+
 An error that escapes the body stops the simulation, and
 [`start_simulation`](@ref) throws it as a [`ProcessError`](@ref) that names
 the process.

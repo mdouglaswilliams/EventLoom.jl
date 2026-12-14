@@ -36,8 +36,9 @@ Base.isless(a::HeapEntry, b::HeapEntry) =
 Return `true` unless the entry is stale: a process notice that has since been
 taken off the future event list by [`interrupt`](@ref), or put back on it with
 a new insertion number, or the timer of a request that is no longer waiting.
-Stale entries stay in the heap, and are skipped when they reach the top, so
-taking a process off the list costs nothing.
+Stale entries stay in the heap, so taking a process off the list costs nothing.
+They are skipped when they reach the top, or removed by `_sweep!` before
+then. A stale entry never becomes live again.
 """
 function _live(entry::HeapEntry)
     element = entry.notice.element
@@ -52,17 +53,45 @@ end
 
 The future event list: a binary min-heap of notices, earliest first, ties in
 the order they were scheduled. Adding a notice and taking the next one both
-take time proportional to the logarithm of the list's length.
+take time proportional to the logarithm of the list's length, on average.
+
+Stale entries (see `_live`) are removed when the heap reaches `sweep_at`
+entries, so they can't pile up, each keeping a process in memory, when they
+are due long after the rest.
 """
-struct EventHeap
-    entries::Vector{HeapEntry}
+mutable struct EventHeap
+    const entries::Vector{HeapEntry}
+    sweep_at::Int
 end
 
-EventHeap() = EventHeap(HeapEntry[])
+const MIN_SWEEP = 1024      # a heap shorter than this isn't worth sweeping
+
+EventHeap() = EventHeap(HeapEntry[], MIN_SWEEP)
+
+"""
+    _sweep!(heap::EventHeap)
+
+Remove the stale entries, and do so again when the heap is twice as long as it
+is then. A sweep takes time proportional to the heap's length, so spread over
+the notices added since the last one, it costs each a constant time.
+"""
+function _sweep!(heap::EventHeap)
+    entries = heap.entries
+    before = length(entries)
+    filter!(_live, entries)
+    if length(entries) < before         # put what is left back in heap order
+        for i in length(entries) ÷ 2:-1:1
+            _sift_down!(entries, i)
+        end
+    end
+    heap.sweep_at = max(MIN_SWEEP, 2 * length(entries))
+    return nothing
+end
 
 "Add `notice` to the heap, with its current time and insertion number."
 function Base.push!(heap::EventHeap, notice::Notice)
     entries = heap.entries
+    length(entries) >= heap.sweep_at && _sweep!(heap)
     push!(entries, HeapEntry(notice.time, notice.seq, notice))
     _sift_up!(entries, length(entries))
     return heap

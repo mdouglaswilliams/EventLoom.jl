@@ -52,6 +52,38 @@ A process can wait for real time or for other Julia tasks, for example with
 move. But only the process itself can call `work` and the other functions that let
 simulated time pass, not a task that it starts with `@async`.
 
+## Models inside a function
+
+Each process has its own variables, if you define the process at the top level of
+a file or module. If you define it inside a function, it can also use the
+function's variables, as any Julia function defined there can. When the process
+sets a variable that the function has too, it changes the function's, which all
+the processes share:
+
+```@example processes
+function shared_model()
+    server = "nobody"
+    @process visit(name) begin
+        server = name               # changes the function's variable
+        hold(3.0)
+        println(name, " was served by ", server)
+    end
+    @simulation begin
+        @schedule at 0.0 visit("Tom")
+        @schedule at 1.0 visit("Sue")
+        start_simulation()
+    end
+end
+
+shared_model()
+```
+
+Tom should have been served by Tom. To give each process its own variable, write
+`local server = name`, or define the process at the top level and pass it what it
+needs as arguments. The same goes for events, and for the variables that an
+activity sets in its `@start` section. It also happens if the definition is in a
+`let` block or the body of a [`@simulation`](@ref).
+
 ## Statistics
 
 To record how many processes are in the system and how long each one stays,

@@ -257,8 +257,11 @@ start section runs, then `expr` gives its duration, and its stop section runs
 that much later. Schedule it with [`@schedule`](@ref), as an event.
 
 Variables set in the start section can be used in the other two, and each
-activity has its own. Only `@duration` is required. The duration is worked out
-after the start section, and must be 0 or more.
+activity has its own. But if `@activity` is used inside a function, or another
+block with local variables, a variable of the same name there is used instead,
+and all the activities share it. Write `local x = ...` in the start section to
+avoid that. Only `@duration` is required. The duration is worked out after the
+start section, and must be 0 or more.
 
 With `@when`, the activity waits, from the time it is scheduled for, until
 `condition` is true. The conditions of waiting activities are checked once
