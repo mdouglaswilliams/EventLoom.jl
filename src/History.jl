@@ -17,7 +17,9 @@ abstract type History{T<:Real} end
 """
     AccumulatedHistory{T<:Real} <: History{T}
 
-Accumulates history of values over time.
+Accumulates history of values over time. A value that was replaced at once, and
+so lasted no time, isn't kept. Only the last one, the current value, can have a
+duration of 0.
 
 # Fields
 - `data::Array{T,1}` - the value data
@@ -36,6 +38,15 @@ end
 function update!(hist::AccumulatedHistory{T}, x::T, t::Float64) where {T<:Real}
     if t < 0.0
         throw(ArgumentError("weight t cannot be negative, given $t"))
+    end
+    if x != hist.data[end] && hist.durations[end] == 0.0
+        # The last value lasted no time, so this one replaces it
+        if length(hist.data) == 1
+            hist.data[1] = x
+        else
+            pop!(hist.data)
+            pop!(hist.durations)
+        end
     end
     if x == hist.data[end]
         hist.durations[end] += t

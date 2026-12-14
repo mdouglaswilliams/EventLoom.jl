@@ -30,7 +30,8 @@ in_bank.stats.mean      # 5 visitor-time-units over 4 time units
 There are two kinds of data:
 
 - **Time-weighted**, the default (`data = :accumulate`). Each value counts for
-  as long as it lasts, which suits a level such as a queue length.
+  as long as it lasts, which suits a level such as a queue length. A value that is
+  replaced at once, and so lasts no time, isn't counted, even in `min` and `max`.
 - **Tallied** (`data = :tally`). Each value counts once, which suits
   measurements such as waiting times.
 
@@ -67,9 +68,19 @@ them all. For time-weighted data, `n` is the time covered. `variance` and
 print_stats(in_bank; title = "People in the bank")
 ```
 
+Read `v.stats` each time you need it. If you keep it, as in `s = v.stats`, then `s`
+can be out of date, because it is brought up to date only when `v` is next set, or
+`v.stats` is read again.
+
 A variable used in several simulations, one after another, gathers the data of
 all of them. To keep the runs apart, for example when you run a model again
 after changing it, create new variables and resources for each run.
+
+!!! note
+    If a [nested](running.md#Simulations) simulation is the first to use a variable
+    that was made outside both simulations, the time of the outer one before that
+    isn't counted. To count it, read `v.stats` in the outer simulation first, or
+    create the variable there.
 
 To leave out a warm-up period, start the statistics again with
 [`reset_stats!`](@ref) (see [Warming up](running.md#Warming-up)).

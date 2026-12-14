@@ -27,7 +27,12 @@ works too. `v.value` is the same as `v[]`.
 
 `data` is `:accumulate` for time-weighted data (e.g. a queue length), `:tally`
 for one observation per assignment (the initial value counts as one), or
-`:none`.
+`:none`. A time-weighted value that is replaced at once, and so lasts no time,
+isn't counted.
+
+The object that `v.stats` or `v.history` gives is brought up to date only when the
+variable is next set, or its `stats` or `history` is read again. So read it when
+you need it, rather than keeping it from earlier.
 
 A variable follows the clock of the current simulation: the one running when
 it is created or last used. Its time-weighted data counts from its creation
@@ -36,7 +41,9 @@ time, also after the simulation has ended. A variable that has not yet been
 used in a simulation reports the data it has.
 
 A variable used in several simulations, one after another, gathers the data of
-all of them: each adds its own time, counted from its start. To keep their
+all of them: each adds its own time, counted from its start. In nested simulations, read
+`v.stats` in the outer one before the inner one uses the variable, if it was made
+outside both. Otherwise the outer one's time before that isn't counted. To keep their
 statistics apart, create a new variable for each.
 """
 mutable struct Variable{T<:Real}
