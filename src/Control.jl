@@ -357,7 +357,8 @@ given to [`stop_simulation`](@ref), or `nothing`.
 
 With `until`, the run ends at that time: everything due up to and including
 `until` runs, later events and processes stay scheduled, and the clock is set
-to `until`, even if nothing is left to run. A simulation stopped before then
+to `until`, even if nothing is left to run. Processes that nothing can wake don't
+keep the run going; [`EventLoom.waiting_processes`](@ref) lists them. A simulation stopped before then
 keeps the time it was stopped. `until` can't be earlier than the current time.
 
 An error in an event stops the run and is rethrown. An error in a process
@@ -600,7 +601,8 @@ simulation carries on.
   in a `finally` block.
 - A `catch` in the process that catches every exception also catches this one,
   and the process carries on.
-- If it has been sent a message it hasn't answered, the sender goes on waiting.
+- If it has been sent a message it hasn't answered, `EventLoom.@send` throws an
+  `ArgumentError` in the sender.
 
 To give up a [`request`](@ref) after some time, use its `patience` instead. The
 process then carries on, and no event is left scheduled if it is served.
@@ -634,6 +636,7 @@ function cancel(process::Process)
     # Not its state, which interrupt changes even before it has started
     if !istaskstarted(process.task)
         process_state!(process, :terminated)
+        _refuse_queued!(process)
     else
         process.cancelling = true
         schedule_immediate(sim, process.notice)

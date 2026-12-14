@@ -29,6 +29,7 @@ data. The [harbor example](examples.md) uses both.
 
 ```@docs
 current_process
+waiting_processes
 process_store
 process_store!
 current_process_store

@@ -47,6 +47,8 @@ simulation.
       at the current time, unless their units are freed now
 - `visits::Base.IdSet{Any}`: the records of the processes in the system that are
       recorded in a [`ProcessStats`](@ref)
+- `processes::Base.IdSet{Any}`: the processes that have started and not ended
+      (see [`waiting_processes`](@ref))
 - `started::UInt64`: a number that shows which of two simulations began to
       run first, or 0 if it hasn't run
 - `left::Union{IdDict{Any, Float64}, Nothing}`: the time here when each
@@ -72,6 +74,7 @@ mutable struct Simulation
     waiting_activities::Vector{WaitingActivity}
     expired::Vector{Any}             # of RequestTimers, defined later
     visits::Base.IdSet{Any}          # of Visits, defined later
+    processes::Base.IdSet{Any}       # of Processes
     started::UInt64
     left::Union{IdDict{Any, Float64}, Nothing}
     Simulation() = new(false,                        # running
@@ -90,6 +93,7 @@ mutable struct Simulation
                        WaitingActivity[],            # waiting_activities
                        Any[],                        # expired
                        Base.IdSet{Any}(),            # visits
+                       Base.IdSet{Any}(),            # processes
                        0,                            # started
                        nothing)                      # left
 end
