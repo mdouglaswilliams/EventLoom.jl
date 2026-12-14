@@ -16,7 +16,8 @@ end
 e = arrive("Ann")
 ```
 
-The event's name is the call with its argument values. Tracing uses it (see
+The event's name is the call with its argument values, with long ones shortened.
+Tracing uses it (see
 [Tracing](running.md#Tracing)). An event's signature can have typed, default,
 slurped (`xs...`) and keyword arguments, like any function.
 

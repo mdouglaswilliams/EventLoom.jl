@@ -514,6 +514,20 @@ end
     end
 end
 
+@process delegates(f) begin                     # calls f in another task
+    err = try fetch(@async f()) catch e; e.task.exception end
+    note(err isa ErrorException ? err.msg : repr(err))
+    work(1.0)
+    note("carries on")
+end
+@process sleeps_really() begin
+    sleep(0.001)
+    note("slept")
+    note("fetched $(fetch(@async 1 + 1))")
+    work(1.0)
+    note("worked")
+end
+
 # Calls start_simulation while the simulation is already running
 @event nested_start_event() begin
     start_simulation()
@@ -635,6 +649,17 @@ end
         @test p.name == "customer(Ann, 2)"
         @test sprint(show, p) == "Process customer(Ann, 2) [created]"
         @test Event("manual", () -> 1).name == "manual"
+    end
+
+    @testset "names shorten long arguments" begin
+        long = "x" ^ 200
+        @test delayed(long).name == "delayed(" * "x" ^ 59 * "…)"
+        @test delayed("x" ^ 60).name == "delayed(" * "x" ^ 60 * ")"
+        @test length(delayed(rand(100_000)).name) < 80
+        @test length(worker(rand(100_000), 1.0).name) < 80
+        @test opts(1; a = long).name == "opts(1; a=" * "x" ^ 59 * "…)"
+        @test delayed([1, 2, 3]).name == "delayed([1, 2, 3])"
+        @test delayed("é" ^ 200).name == "delayed(" * "é" ^ 59 * "…)"
     end
 
     @testset "@event creates events without running them" begin
@@ -2117,6 +2142,41 @@ end
             @test a.state === :terminated
             @test current_time() == 1.0
         end
+    end
+
+    @testset "another task can't wait for the process that started it" begin
+        r = Resource(1)
+        p = plain()
+        for (name, f) in (("work, hold and wait", () -> work(1.0)),
+                          ("work, hold and wait", () -> hold(1.0)),
+                          ("suspend", () -> EventLoom.suspend()),
+                          ("request", () -> request(r)),
+                          ("@send", () -> @send p knock()),
+                          ("@accept", () -> @accept c knock()),
+                          ("@select", () -> @select begin
+                              @accept c knock()
+                          end))
+            empty!(RUN)
+            @simulation begin
+                q = delegates(f)
+                @schedule at 1.0 q
+                start_simulation()
+                @test q.state === :terminated
+            end
+            @test RUN == ["1.0: $name must be called by the process itself, " *
+                          "not by another task, such as one started with @async",
+                          "2.0: carries on"]
+        end
+        @test r.allocated[] == 0 && isempty(p.queue)      # nothing was changed
+    end
+
+    @testset "a process can wait for real time and other tasks" begin
+        empty!(RUN)
+        @simulation begin
+            @schedule at 1.0 sleeps_really()
+            start_simulation()
+        end
+        @test RUN == ["1.0: slept", "1.0: fetched 2", "2.0: worked"]
     end
 
     @testset "@accept and @select outside a process explain the error" begin

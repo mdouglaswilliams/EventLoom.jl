@@ -47,6 +47,11 @@ end
 end
 ```
 
+A process can wait for real time or for other Julia tasks, for example with
+`sleep` or while it reads a file. The simulation waits too, and its clock doesn't
+move. But only the process itself can call `work` and the other functions that let
+simulated time pass, not a task that it starts with `@async`.
+
 ## Statistics
 
 To record how many processes are in the system and how long each one stays,

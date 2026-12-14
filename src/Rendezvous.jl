@@ -97,13 +97,6 @@ function _wrong_arguments(process::Process, message::Message, acceptors)
                          "not $sent")
 end
 
-"Return the current process, for the macro called `name`, which needs one."
-function _receiver(name::String)
-    process = current_process()
-    isnothing(process) && error("$name must be called within a process")
-    return process
-end
-
 """
     _accepts(process::Process, name::Symbol)
 
@@ -231,7 +224,7 @@ macro accept(caller::Symbol, sig)
         throw(ArgumentError("@accept: the second argument must be a " *
                             "signature with no arguments, such as ping(), " *
                             "given $sig"))
-    return :($(esc(caller)) = _accept(_receiver("@accept"), $(QuoteNode(f))))
+    return :($(esc(caller)) = _accept(_own_process("@accept"), $(QuoteNode(f))))
 end
 
 """
@@ -261,7 +254,7 @@ macro accept(caller::Symbol, sig, body)
     args = Expr(:tuple, caller, xs...)
     proc = Expr(:->, args, body)
     quote
-        let process = _receiver("@accept")
+        let process = _own_process("@accept")
             # A new array each time, so processes never share their acceptors
             process.acceptors = [Acceptor($name, $(esc(proc)), $(string(sig)))]
             message, acceptor = _await_rendezvous(process)
@@ -415,7 +408,7 @@ macro select(body)
         chain = Expr(:if, :(ndx == $i), esc(branches[i][3]), chain)
     end
     quote
-        ndx = _select(_receiver("@select"), Acceptor[$(acceptors...)],
+        ndx = _select(_own_process("@select"), Acceptor[$(acceptors...)],
                       ($(conditions...),))
         $chain
     end
@@ -478,8 +471,7 @@ macro send(callee, sig)
     end
     name = QuoteNode(sig.args[1])
     quote
-        let sender = current_process()
-            isnothing(sender) && error("@send must be called within a process")
+        let sender = _own_process("@send")
             _send(sender, $(esc(callee)), $name,
                   Any[sender, $(esc.(sig.args[2:end])...)])
         end

@@ -194,9 +194,7 @@ meanwhile. [`cancel`](@ref) takes it out for good.
 """
 function request(resource::Resource, units::Integer = 1; priority::Real = 0,
                  patience::Real = Inf)
-    process = current_process()
-    isnothing(process) &&
-        error("request must be called within a process")
+    process = _own_process("request")
     1 <= units <= resource.units ||
         throw(ArgumentError("can't request $units units of $resource: ask for " *
                             "1 to $(resource.units)"))

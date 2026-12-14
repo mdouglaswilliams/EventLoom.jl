@@ -19,7 +19,8 @@ the function name `f`, a tuple of positional argument values, and a tuple of
 `"arrive(Bob, 3; priority=2)"`, is built only when it is needed, for tracing
 or printing, so creating events and processes stays fast.
 
-The arguments are shown as they are when the name is read, which for a mutable
+An argument that is long when printed is shortened. The arguments are shown as they
+are when the name is read, which for a mutable
 argument may differ from when the event or process was created.
 """
 struct CallName{A<:Tuple, K<:Tuple}
@@ -36,10 +37,21 @@ Build the trace name of an event or process, e.g.
 argument values, and a tuple of `name => value` pairs for the keyword arguments.
 """
 function _call_name(f::String, args::Tuple, kwargs::Tuple)
-    pos = join(map(string, args), ", ")
+    pos = join(map(_short_string, args), ", ")
     isempty(kwargs) && return string(f, "(", pos, ")")
-    kws = join(map(((k, v),) -> string(k, "=", v), kwargs), ", ")
+    kws = join(map(((k, v),) -> string(k, "=", _short_string(v)), kwargs), ", ")
     return string(f, "(", pos, "; ", kws, ")")
+end
+
+"""
+    _short_string(x)
+
+Return `x` as `string` does, but in at most 60 characters. Arrays and other
+collections are cut short as they are printed, so large ones cost little.
+"""
+function _short_string(x)
+    str = sprint(print, x; context = :limit => true)
+    return length(str) > 60 ? first(str, 59) * "…" : str
 end
 
 Base.string(name::CallName) = _call_name(name.f, name.args, name.kwargs)
