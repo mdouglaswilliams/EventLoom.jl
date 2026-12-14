@@ -168,12 +168,9 @@ end
 """
     print_stats(stats::Stats; title = "Statistics")
 
-Print `stats` under `title`, as [`print_stats(::Variable)`](@ref) does. The
-`format` keyword is accepted but not used yet.
+Print `stats` under `title`, as [`print_stats(::Variable)`](@ref) does.
 """
-function print_stats(stats::Stats;
-                     format="%f",
-                     title="Statistics")
+function print_stats(stats::Stats; title="Statistics")
     println(title)
     println("     min = $(stats.min)")
     println("     max = $(stats.max)")

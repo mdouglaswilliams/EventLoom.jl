@@ -71,7 +71,8 @@ statistics in [`Variable`](@ref)s:
 - `queue_length`: the processes waiting, weighted by time, with a history;
 - `wait`: one waiting time per request, with a history. A process still
   waiting when [`start_simulation`](@ref) returns has the time it has waited
-  so far recorded then, so long waits aren't left out. If the simulation is
+  so far recorded then, so long waits aren't left out. So does one that was
+  interrupted while it waited and hasn't been resumed. If the simulation is
   started again, that is replaced by the full wait;
 - `abandoned`: one waiting time per process that gave up, because its `patience`
   ran out or it was cancelled in the queue, with a history. Its `stats.n` is the
@@ -82,6 +83,10 @@ An unlimited resource keeps statistics and a history for `allocated` only.
 The histories keep every change of value, for [`plot_history`](@ref), so they
 grow for as long as the simulation runs. Pass `history = false` to keep the
 statistics only, which saves memory in long runs.
+
+Create a new resource for each run of a model. Units still in use when a run ends
+stay in use, so a process that asks for them in another simulation may wait
+forever.
 """
 mutable struct Resource
     name::String
@@ -90,6 +95,7 @@ mutable struct Resource
     allocated::Variable{Int64}
     queue_length::Variable{Int64}
     queue::Array{Allocation,1}
+    interrupted::Array{Allocation,1}    # taken out of the queue by interrupt
     wait::Variable{Float64}
     abandoned::Variable{Float64}
     registered_in::Any      # the last Simulation whose `resources` it joined
@@ -104,6 +110,7 @@ mutable struct Resource
             Variable{Int64}(0, history=history),
             Variable{Int64}(0, history=history),
             Array{Allocation,1}(undef, 0),
+            Array{Allocation,1}(undef, 0),
             Variable{Float64}(data=:tally, history=history),
             Variable{Float64}(data=:tally, history=history),
             nothing)
@@ -114,6 +121,7 @@ mutable struct Resource
             Variable{Int64}(typemax(Int64), data=:none),
             Variable{Int64}(0, history=history),
             Variable{Int64}(0, data=:none),
+            Array{Allocation,1}(undef, 0),
             Array{Allocation,1}(undef, 0),
             Variable{Float64}(data=:none),
             Variable{Float64}(data=:none),
@@ -227,6 +235,7 @@ function request(resource::Resource, units::Integer = 1; priority::Real = 0,
         queued.gave_up && return false
         # Interrupted while waiting, then resumed: take the units if it can, or
         # wait again behind the others with its priority, unless it is too late
+        filter!(q -> q !== queued, resource.interrupted)
         if sim.time <= deadline && _can_take(resource, units, priority)
             allocate(resource, process, units)
             _record_wait!(resource.wait, queued)
@@ -357,20 +366,41 @@ end
 
 Take `process` out of the queue of whichever of `sim`'s resources it is waiting
 for, for [`interrupt`](@ref) and [`cancel`](@ref). Record its wait as abandoned
-if `abandon` is true. Return `true` if it was found.
+if `abandon` is true, and otherwise keep its request in the resource's
+`interrupted` list until it is resumed. Return `true` if it was found.
 """
 function _leave_queue!(sim::Simulation, process::Process; abandon::Bool = false)
     for resource in sim.resources
         ndx = findfirst(queued -> queued.process === process, resource.queue)
         if !isnothing(ndx)
             queued = _remove_queued!(resource, ndx)
-            abandon && _record_abandoned!(resource, queued)
+            abandon ? _record_abandoned!(resource, queued) :
+                      push!(resource.interrupted, queued)
             # It may have been holding up processes that need fewer units
             _serve_queue!(resource)
             return true
         end
     end
     return false
+end
+
+"""
+    _abandon_interrupted!(sim::Simulation, process::Process)
+
+Record the wait of `process` as abandoned if it was interrupted in the queue of
+one of `sim`'s resources and hasn't asked again, for [`cancel`](@ref).
+"""
+function _abandon_interrupted!(sim::Simulation, process::Process)
+    for resource in sim.resources
+        ndx = findfirst(queued -> queued.process === process,
+                        resource.interrupted)
+        if !isnothing(ndx)
+            _record_abandoned!(resource, resource.interrupted[ndx])
+            deleteat!(resource.interrupted, ndx)
+            return nothing
+        end
+    end
+    return nothing
 end
 
 """
@@ -397,13 +427,15 @@ end
     _record_pending_waits!(sim::Simulation)
 
 At the end of a run, record in each resource's `wait` the time waited so far
-by the processes still in its queue, so the statistics include them. Do the same
+by the processes still in its queue, or interrupted while they were in it, so
+the statistics include them. Do the same
 for the activities still waiting, and the times of the processes still in the
 system, that have statistics. If the run continues, [`_retract_pending_waits!`](@ref) takes them out again.
 """
 function _record_pending_waits!(sim::Simulation)
     for resource in sim.resources
-        _record_pending_waits!(sim, resource.wait, resource.queue)
+        _record_pending_waits!(sim, resource.wait,
+                               vcat(resource.queue, resource.interrupted))
     end
     for (stats, waiting) in _waiting_by_stats(sim)
         _record_pending_waits!(sim, stats.wait, waiting)
@@ -477,6 +509,7 @@ function reset_stats!(resource::Resource)
                            resource.abandoned))
     # Waits recorded at the end of a run are gone, so they are to be recorded
     foreach(queued -> queued.recorded = false, resource.queue)
+    foreach(queued -> queued.recorded = false, resource.interrupted)
     return resource
 end
 

@@ -160,7 +160,9 @@ Each resource keeps statistics in five [variables](statistics.md):
 A wait is recorded when the process gets its units. A process still in the
 queue when [`start_simulation`](@ref) returns, for example when the run is
 stopped at a time limit, has the time it has waited so far recorded then, so
-the longest waits aren't left out. If you call `start_simulation` again to
+the longest waits aren't left out. So does a process that was
+[interrupted](processes.md#Interrupting-and-resuming) while it waited and hasn't
+been resumed. If you call `start_simulation` again to
 continue the run, its full wait replaces that.
 
 The waits of processes that gave up, or were cancelled in the queue, are in
@@ -174,7 +176,10 @@ create the resource with `history = false`, for example
 
 Create a new resource for each run of a model, unless you want the statistics
 of all the runs together. If a run stops before every process has finished, a
-resource it used may still have units in use and processes in its queue.
+resource it used may still have units in use and processes in its queue. They
+stay there, so a process that asks for the resource in the next run may wait
+forever for units that nothing will release.
+[`EventLoom.waiting_processes`](@ref) shows such a process as `delayed`.
 
 Here is a bank with two tellers and 100 customers. Service takes between 2 and
 10 time units, and customers arrive on average every 4:
