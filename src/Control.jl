@@ -243,13 +243,10 @@ end
 "Let `delay` time units pass in the current process: the shared part of
 [`work`](@ref), [`hold`](@ref) and `EventLoom.wait`."
 function wait_or_work(delay::Real)
-    if isnothing(current_process())
-        error("work, hold and wait must be called within a process")
-    end
+    process = _own_process("work, hold and wait")
     delay >= 0 ||
         throw(ArgumentError("work, hold and wait need a delay of 0 or more, " *
                             "got $delay"))
-    process = current_process()
     process_state!(process, :working)
     @schedule in delay process
     _pause!(process)
@@ -525,8 +522,7 @@ Stop the current process until something else schedules it again, for
 example an event that runs `@schedule now p`. Call it from a process only.
 """
 function suspend()
-    process = current_process()
-    isnothing(process) && error("suspend must be called within a process")
+    process = _own_process("suspend")
     process_state!(process, :suspended)
     _pause!(process)
 end

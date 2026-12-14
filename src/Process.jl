@@ -64,7 +64,7 @@ use messages or the process store doesn't allocate them.
 - `:active`: the process is running
 - `:working`: the process is working or waiting
 - `:delayed`: the process is delayed (waiting for a resource, or for a
-      process to accept a message it sent with [`@send`](@ref))
+      process to answer a message it sent with [`@send`](@ref))
 - `:accepting`: the process is waiting in [`@accept`](@ref) or
       [`@select`](@ref) for a message
 - `:interrupted`: the process has been interrupted by another process
@@ -155,6 +155,23 @@ function _process_started!()
     process.started = _next_seq()
     push!(sim.processes, process)
     return nothing
+end
+
+"""
+    _own_process(name::String)
+
+Return the current process, for the function or macro called `name`, which makes
+it wait. Throw an error outside a process, and in another task that a process
+started: the engine can only switch to and from the process's own task, so waiting
+in another one would leave them both stuck.
+"""
+function _own_process(name::String)
+    process = current_process()
+    isnothing(process) && error("$name must be called within a process")
+    process.task === current_task() ||
+        error("$name must be called by the process itself, not by another " *
+              "task, such as one started with @async")
+    return process
 end
 
 """
