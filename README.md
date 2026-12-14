@@ -106,6 +106,8 @@ an AI coding tool, which reviewed and contributed to the code and wrote tests
 and documentation. Claude also automated much of the development workflow.
 The commits it contributed to name it as a co-author.
 
+[Contributors.txt](Contributors.txt) lists the people who have contributed.
+
 ## License
 
 EventLoom is released under the MIT License. See [LICENSE.md](LICENSE.md).
