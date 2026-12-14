@@ -36,7 +36,9 @@ when it starts. Then:
 3. The `@stop` section runs that much later.
 
 Variables set in the start section, such as `teller`, can be used in the other
-two. Each activity has its own.
+two. Each activity has its own, if you define the activity at the top level of a
+file or module, as here. Inside a function, take care with names: see
+[Models inside a function](processes.md#Models-inside-a-function).
 
 `@start` and `@stop` can be left out, so an activity that only lets time pass is
 

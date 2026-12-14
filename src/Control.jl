@@ -441,7 +441,14 @@ function _run!(sim::Simulation, until::Float64)
         if !(isempty(sim.waiting_activities) && isempty(sim.expired)) &&
            isempty(sim.now_event_list) &&
            _next_time(sim.future_event_list) > sim.time
-            (_start_waiting!(sim) || _end_patience!(sim)) && continue
+            try
+                (_start_waiting!(sim) || _end_patience!(sim)) && continue
+            catch e
+                # A @when condition can stop the simulation
+                e isa StopSimulation || rethrow()
+                _stopped!(e)
+                continue
+            end
         end
         # Nothing is ever due at Inf, so the clock doesn't go there
         if isempty(sim.now_event_list)

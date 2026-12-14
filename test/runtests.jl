@@ -599,6 +599,38 @@ end
         @test EventLoom._pop_live!(heap) === nothing
     end
 
+    @testset "stale entries don't pile up in the future event list" begin
+        # Each interrupt leaves a stale entry, due long after the run
+        entries(sim) = length(sim.future_event_list.entries)
+        sim = Simulation()
+        others = 100
+        ran = Float64[]
+        @simulation sim begin
+            p = napper()
+            @schedule at 1e9 p
+            for i in 1:20_000
+                EventLoom.resume(p, EventLoom.interrupt(p))
+                # Live entries among them are kept, and stay in order
+                i % 200 == 0 && let t = Float64(mod(7i ÷ 200, others))
+                    @schedule at t Event("live", () -> push!(ran, t))
+                end
+            end
+            cancel(p)
+            @test entries(sim) < 5_000
+            @test length(EventLoom.notices(sim.future_event_list)) == others
+            start_simulation()
+        end
+        @test ran == 0.0:99.0
+
+        # A list with nothing stale in it keeps everything, in order
+        heap = EventLoom.EventHeap()
+        all = [EventLoom.Notice(Float64(mod(7919i, 5003)), Event("e", () -> nothing))
+               for i in 1:10_000]
+        foreach(n -> EventLoom.event_schedule(n, heap), all)
+        @test length(heap.entries) == 10_000
+        @test [EventLoom._pop_live!(heap) for _ in all] == sort(all)
+    end
+
     @testset "an interrupted process's entry is skipped" begin
         # j is on the future event list until 10. Interrupted at 2, its heap
         # entry stays but is stale: the run doesn't wake it at 10
@@ -839,6 +871,51 @@ end
         @simulation sim start_simulation()
         @test RUN == ["4.0: a starts", "5.0: a stops"]
         @test_throws ErrorException EventLoom.waiting_activities()
+    end
+
+    @testset "a condition can stop the simulation" begin
+        empty!(RUN)
+        ok = Ref(false)
+        sim = Simulation()
+        status = @simulation sim begin
+            @schedule at 1.0 guarded("a", () -> ok[] || stop_simulation(false))
+            @schedule at 5.0 ping(5)
+            start_simulation()
+        end
+        @test status === false
+        @test sim.time == 1.0
+        @test length(EventLoom.waiting_activities(sim)) == 1
+        ok[] = true                         # the run can be continued
+        @simulation sim start_simulation()
+        @test RUN == ["1.0: a starts", "2.0: a stops", "5.0: ping 5"]
+    end
+
+    @testset "local gives each activity and process its own variable" begin
+        # As the manual says: without local, they would share the function's
+        seen = []
+        function model()
+            server = "outer"
+            @activity serve(k) begin
+                @start local server = k
+                @duration 3.0
+                @stop push!(seen, server)
+            end
+            @process visit(k) begin
+                local server = k
+                work(3.0)
+                push!(seen, server)
+            end
+            @simulation begin
+                @schedule at 0.0 serve(1)
+                @schedule at 1.0 serve(2)
+                @schedule at 2.0 visit(3)
+                @schedule at 2.5 visit(4)
+                start_simulation()
+            end
+            return server
+        end
+        @test model() == "outer"
+        @test seen == [1, 2, 3, 4]
     end
 
     @testset "a condition can look at a resource" begin
