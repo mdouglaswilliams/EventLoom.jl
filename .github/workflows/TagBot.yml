@@ -1,0 +1,29 @@
+# Tags a version and makes its GitHub release once it is in the General registry.
+#
+# A tag made with GITHUB_TOKEN doesn't start other workflows, so build the
+# documentation of a new version by hand:
+#
+#     gh workflow run Documentation.yml --ref v0.1.0
+#
+# TagBot can't tag a commit that changes a workflow file, so don't register one.
+
+name: TagBot
+
+on:
+  issue_comment:      # The registry's bot comments when a version is registered
+    types: [created]
+  workflow_dispatch:
+
+permissions:
+  contents: write       # Lets TagBot push the tag and make the release
+  issues: write         # Lets it list closed issues, and open one if it fails
+  pull-requests: read   # Lets it list merged pull requests
+
+jobs:
+  TagBot:
+    if: github.event_name == 'workflow_dispatch' || github.actor == 'JuliaTagBot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: JuliaRegistries/TagBot@682b46547e8bf5a1052e35b8ef8b457cb1449339   # v1.26.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

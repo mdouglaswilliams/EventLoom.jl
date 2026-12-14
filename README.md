@@ -44,6 +44,7 @@ is a shorter tour.
 - [API](#api)
 - [Examples](#examples)
 - [Development](#development)
+- [Use of AI](#use-of-ai)
 
 ## Why Julia
 
@@ -759,6 +760,14 @@ Julia loads a package once per session, so changes to EventLoom's source don't
 show up in a session that has already loaded it. Load
 [Revise.jl](https://github.com/timholy/Revise.jl) first, with `using Revise`,
 to pick up changes as you make them. Otherwise, restart Julia.
+
+[CHANGELOG.md](CHANGELOG.md) lists what changed in each release.
+
+## Use of AI
+
+EventLoom was developed with [Claude Code](https://claude.com/claude-code), an
+AI coding tool, which wrote much of the code, tests and documentation. The
+commits it contributed to name it as a co-author.
 
 ## License
 
