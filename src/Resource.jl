@@ -520,6 +520,11 @@ Give back `units` units of the resource. Waiting processes that can now have
 the units they need, in the order [`request`](@ref) describes, get them and
 continue now. A process can give back the units it took a few at a time.
 
+A resource doesn't keep track of which process has its units, so a process can
+release units that another one took. That lets one process take a unit and another
+give it back, but releasing units by mistake lets too many processes work at once,
+and any error comes only later, from the process that releases last.
+
 It can be called from a process or an event. Throws an `ArgumentError` if
 `units` is less than 1 or more than the number allocated.
 """

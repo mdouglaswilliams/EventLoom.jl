@@ -17,12 +17,15 @@ Represents the function to accept a message to a process.
 
 # Fields
 - `name::Symbol`: the name of the message to be accepted
-- `proc::Union{Function, Nothing}`: the function to be executed to accept a
-      message from a process or nothing if there is no critical section
+- `proc::Function`: a function of the sender and the arguments of the message.
+      `@accept` calls it to answer the message. For an `@accept` without a body,
+      and in `@select`, it only shows which arguments are accepted
+- `signature::String`: the signature accepted, such as `"add(x, y)"`
 """
 struct Acceptor
     name::Symbol
-    proc::Union{Function, Nothing}
+    proc::Function
+    signature::String
 end
 
 """

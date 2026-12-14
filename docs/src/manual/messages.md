@@ -42,6 +42,9 @@ end
   process.
 - Without a body, as in `@accept caller ping()`, the sender continues as soon
   as its message is accepted, and gets `nothing` back.
+- The arguments must match the signature in the `@accept`, including any types. If
+  they don't, the sender gets an `ArgumentError`, and the other process goes on
+  waiting.
 - Messages with the same name are accepted in the order they were sent.
   Messages with other names stay in the queue for a later `@accept`.
 - Sending doesn't disturb a process that is working, holding or suspended. The
@@ -117,6 +120,8 @@ continues first.
   needs the `begin ... end` around it only if more lines follow the `@accept`.
 - The process takes the message that was sent first of those an open branch
   accepts, and waits if there is none. The others stay in the queue.
+- Branches can accept the same name with different arguments, such as `put(x)`
+  and `put(x, y)`.
 - The rest of the branch runs after the message has been accepted. It is part
   of the process, so `break` leaves the loop here.
 - The conditions are checked once, when the process reaches `@select`, and not

@@ -28,23 +28,80 @@ struct Message <: AbstractMessage
     args::Array{Any, 1}
 end
 
-"""
-    rendezvous(process::Process)
+"Return whether `acceptor` takes `message`: its name, and its arguments."
+_takes(acceptor::Acceptor, message::Message) =
+    acceptor.name === message.name && _applicable(acceptor.proc, message.args)
 
-Check for interprocess communications rendezvous. Returns the message and
-acceptor and a Boolean indicating whether a rendezvous will occur. The first
-two returned values are nothing if the Boolean is false.
+# applicable(proc, args...), which is several times faster without the splat for
+# the sender and up to two arguments, as most messages have
+function _applicable(proc::Function, args::Vector{Any})
+    n = length(args)
+    n == 1 && return applicable(proc, args[1])
+    n == 2 && return applicable(proc, args[1], args[2])
+    n == 3 && return applicable(proc, args[1], args[2], args[3])
+    return applicable(proc, args...)
+end
+
 """
-function rendezvous(process::Process)
-    for (i, message) in enumerate(process.queue)
-        for acceptor in process.acceptors
-            if acceptor.name == message.name
-                deleteat!(process.queue, i)
-                return (message, acceptor, true)
-            end
+    _find_message!(process::Process, acceptors, open)
+
+Find the message that was sent first, of those in the queue of `process` that
+one of the `acceptors` takes whose value in `open` is true. Return the message
+and the number of the first such acceptor, or `nothing` if there is none.
+
+A message found on the way that has the name of an open acceptor, but arguments
+that none of the `acceptors` take, can't be right. It fails (see [`@send`](@ref))
+and is taken out of the queue.
+"""
+function _find_message!(process::Process, acceptors::Vector{Acceptor}, open)
+    found = nothing
+    wrong = nothing                 # or a vector of messages, which is rare
+    for message::Message in process.queue
+        ndx, named = 0, false
+        for i in eachindex(acceptors)
+            open[i] && acceptors[i].name === message.name || continue
+            named = true
+            _takes(acceptors[i], message) && (ndx = i; break)
+        end
+        if ndx > 0
+            found = (message, ndx)
+            break
+        end
+        if named && !any(acceptor -> _takes(acceptor, message), acceptors)
+            isnothing(wrong) && (wrong = Message[])
+            push!(wrong, message)
         end
     end
-    return (nothing, nothing, false)
+    isnothing(wrong) || _refuse_wrong!(process, acceptors, wrong)
+    return found
+end
+
+"Fail the messages in `wrong`, whose arguments none of the `acceptors` take."
+function _refuse_wrong!(process::Process, acceptors::Vector{Acceptor},
+                        wrong::Vector{Message})
+    filter!(message -> !any(==(message), wrong), process.queue)
+    # _reply! puts each sender first, so start with the last
+    for message in reverse(wrong)
+        _reply!(message,
+                FailedMessage(_wrong_arguments(process, message, acceptors)))
+    end
+    return nothing
+end
+
+function _wrong_arguments(process::Process, message::Message, acceptors)
+    accepted = [acceptor.signature for acceptor in acceptors
+                if acceptor.name === message.name]
+    # The first argument is the sender
+    sent = _call_name(string(message.name), Tuple(message.args[2:end]), ())
+    return ArgumentError("$(process.name) accepts $(join(accepted, " or ")), " *
+                         "not $sent")
+end
+
+"Return the current process, for the macro called `name`, which needs one."
+function _receiver(name::String)
+    process = current_process()
+    isnothing(process) && error("$name must be called within a process")
+    return process
 end
 
 """
@@ -65,9 +122,15 @@ acceptors takes is in its queue, and return that message and acceptor. A
 message already queued is taken at once, without waiting.
 """
 function _await_rendezvous(process::Process)
+    acceptors = process.acceptors
+    open = (true,)                  # @accept has only one acceptor
     while true
-        message, acceptor, accepted = rendezvous(process)
-        accepted && return (message, acceptor)
+        found = _find_message!(process, acceptors, open)
+        if !isnothing(found)
+            message, ndx = found
+            deleteat!(process.queue, findfirst(==(message), process.queue))
+            return (message, acceptors[ndx])
+        end
         process_state!(process, :accepting)
         _pause!(process)
     end
@@ -136,13 +199,13 @@ end
 """
     _accept(process::Process, name::Symbol)
 
-Wait until `process` receives a message called `name`, then reschedule its
+Wait until `process` receives the message `name()`, then reschedule its
 sender with a `nothing` response and return the sender. Used by the
 [`@accept`](@ref) form without a body.
 """
 function _accept(process::Process, name::Symbol)
     # A new array each time, so processes never share their acceptors
-    process.acceptors = [Acceptor(name, nothing)]
+    process.acceptors = [Acceptor(name, caller -> nothing, "$name()")]
     message, _ = _await_rendezvous(process)
     _reply!(message, nothing)
     return message.caller
@@ -168,7 +231,7 @@ macro accept(caller::Symbol, sig)
         throw(ArgumentError("@accept: the second argument must be a " *
                             "signature with no arguments, such as ping(), " *
                             "given $sig"))
-    return :($(esc(caller)) = _accept(current_process(), $(QuoteNode(f))))
+    return :($(esc(caller)) = _accept(_receiver("@accept"), $(QuoteNode(f))))
 end
 
 """
@@ -198,9 +261,9 @@ macro accept(caller::Symbol, sig, body)
     args = Expr(:tuple, caller, xs...)
     proc = Expr(:->, args, body)
     quote
-        let process = current_process()
+        let process = _receiver("@accept")
             # A new array each time, so processes never share their acceptors
-            process.acceptors = [Acceptor($name, $(esc(proc)))]
+            process.acceptors = [Acceptor($name, $(esc(proc)), $(string(sig)))]
             message, acceptor = _await_rendezvous(process)
             _answer!(process, message, acceptor)
         end
@@ -208,14 +271,15 @@ macro accept(caller::Symbol, sig, body)
 end
 
 """
-    _select(process::Process, names::Tuple, open::Tuple)
+    _select(process::Process, acceptors::Vector{Acceptor}, open::Tuple)
 
 Wait until a message that an open branch of [`@select`](@ref) accepts is in the
-queue of `process`, and return the number of that branch. `names` has the name
-of the message each branch accepts, and `open` the values of the conditions.
-The message stays in the queue, for the `@accept` in the branch to take.
+queue of `process`, and return the number of that branch. `acceptors` has what
+each branch accepts, and `open` the values of the conditions.
+The message goes to the front of the queue, for the `@accept` in the branch to
+take.
 """
-function _select(process::Process, names::Tuple, open::Tuple)
+function _select(process::Process, acceptors::Vector{Acceptor}, open::Tuple)
     for value in open
         value isa Bool ||
             throw(ArgumentError("@select: a @when condition must be true or " *
@@ -224,12 +288,19 @@ function _select(process::Process, names::Tuple, open::Tuple)
     any(open) ||
         error("@select: no @when condition is true, so $(process.name) would " *
               "wait forever")
-    # A new array each time, so processes never share their acceptors
-    process.acceptors = [Acceptor(name, nothing)
-                         for (name, isopen) in zip(names, open) if isopen]
+    process.acceptors = acceptors[collect(open)]
     while true
-        for message in process.queue, ndx in eachindex(names)
-            open[ndx] && names[ndx] === message.name && return ndx
+        found = _find_message!(process, acceptors, open)
+        if !isnothing(found)
+            message, ndx = found
+            # To the front, so the branch's @accept takes it without looking at
+            # the others, which other branches may accept
+            queue = process.queue
+            if first(queue) !== message
+                deleteat!(queue, findfirst(==(message), queue))
+                pushfirst!(queue, message)
+            end
+            return ndx
         end
         process_state!(process, :accepting)
         _pause!(process)
@@ -246,11 +317,11 @@ _is_macro(ex, name::Symbol) =
     _select_branches(body)
 
 Split the body of [`@select`](@ref) into its branches, each a tuple of the
-condition, the name of the message and the expression to run. Throw an
+condition, an expression for its [`Acceptor`](@ref), and the expression to run. Throw an
 `ArgumentError` for anything else in the body.
 """
 function _select_branches(body)
-    branches = Tuple{Any, Symbol, Any}[]
+    branches = Tuple{Any, Expr, Any}[]
     exprs(ex) = Meta.isexpr(ex, :block) ?
         filter(arg -> !(arg isa LineNumberNode), ex.args) : Any[ex]
     for ex in exprs(body)
@@ -272,7 +343,11 @@ function _select_branches(body)
             throw(ArgumentError("@select: @accept needs a caller and a " *
                                 "signature such as add(x, y), given " *
                                 "$(lines[1])"))
-        push!(branches, (condition, sig.args[1], branch))
+        # A function that does nothing shows which arguments the branch takes
+        proc = Expr(:->, Expr(:tuple, lines[1].args[3], sig.args[2:end]...), nothing)
+        acceptor = :(Acceptor($(QuoteNode(sig.args[1])), $(esc(proc)),
+                              $(string(sig))))
+        push!(branches, (condition, acceptor, branch))
     end
     isempty(branches) &&
         throw(ArgumentError("@select: the body needs at least one @accept"))
@@ -297,8 +372,9 @@ A branch is open if its `condition` is true. A branch without `@when`, either
 an `@accept` by itself or a `begin ... end` block that starts with one, is
 always open. The process takes the message that was sent first of those an open
 branch accepts, or waits for one, as with `@accept`. Messages that no open
-branch accepts stay queued. If several open branches accept messages with the
-same name, the first one listed takes it.
+branch accepts stay queued. Branches can accept the same name with different
+arguments. If several open branches accept a message, the first one listed takes
+it.
 
 The conditions are checked once, when the process reaches `@select`, and not
 again while it waits, unlike the `@when` of an [`@activity`](@ref). They must
@@ -332,14 +408,15 @@ end
 macro select(body)
     branches = _select_branches(body)
     conditions = [esc(condition) for (condition, _, _) in branches]
-    names = [QuoteNode(name) for (_, name, _) in branches]
+    acceptors = [acceptor for (_, acceptor, _) in branches]
     # if ndx == 1 ... elseif ndx == 2 ... else the last one
     chain = esc(branches[end][3])
     for i in length(branches)-1:-1:1
         chain = Expr(:if, :(ndx == $i), esc(branches[i][3]), chain)
     end
     quote
-        ndx = _select(current_process(), ($(names...),), ($(conditions...),))
+        ndx = _select(_receiver("@select"), Acceptor[$(acceptors...)],
+                      ($(conditions...),))
         $chain
     end
 end
@@ -381,6 +458,10 @@ suspended. Sending to a process that has terminated, or to the sending process
 itself, throws an `ArgumentError`. So does a message that isn't answered
 because `callee` ends first, for any reason, or because an error ends the body of
 its `@accept`. The sender can catch it and carry on.
+
+The arguments must match the signature in the `@accept`, or in one of the branches
+of an [`@select`](@ref). If they don't, `@send` throws an `ArgumentError`, and
+`callee` goes on waiting.
 """
 macro send(callee, sig)
     if !(isa(callee, Symbol) ||
