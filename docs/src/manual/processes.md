@@ -240,9 +240,8 @@ Scheduling a process that is working, has finished, or is waiting for a
 
 ## Messages between processes
 
-Processes can send each other messages with [`EventLoom.@send`](@ref) and
-[`EventLoom.@accept`](@ref). These macros aren't exported, and may still
-change, so import them by name.
+Processes can send each other messages with [`@send`](@ref) and
+[`@accept`](@ref).
 
 The two processes meet: the sender waits until the other process accepts the
 message, and a process that reaches `@accept` waits until there is a message to
@@ -251,8 +250,6 @@ to the sender as the value of `@send`. Here a clerk takes 1 time unit to answer
 each question:
 
 ```@example processes
-using EventLoom: @send, @accept
-
 @process clerk(n) begin
     for _ in 1:n
         @accept caller price(item, quantity) begin
@@ -297,14 +294,12 @@ ten processes.
 
 ### Choosing between messages
 
-[`EventLoom.@select`](@ref) accepts one message of several kinds. Each branch
+[`@select`](@ref) accepts one message of several kinds. Each branch
 starts with an `@accept`, and `@when` gives the condition for it. This store
 has room for 2 items, so it accepts `put` while there is room, and `take` while
 it has something to give:
 
 ```@example processes
-using EventLoom: @select
-
 @process store(capacity) begin
     items = []
     while true
@@ -369,6 +364,10 @@ continues first.
   process would wait forever.
 
 [Select-Accept-Bounded-Buffer.jl](../examples.md) is a longer example.
+
+DataFramesMeta.jl also exports a macro called `@select`. If a model uses both
+packages, say which one you mean with `using EventLoom: @select`, and write the
+other as `DataFramesMeta.@select`.
 
 ## Processes that are stuck
 

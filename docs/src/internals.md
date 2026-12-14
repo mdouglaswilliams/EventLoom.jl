@@ -37,18 +37,6 @@ current_process_store!
 wait
 ```
 
-## Messages
-
-[Messages between processes](manual/processes.md#Messages-between-processes)
-shows how to use these macros. They aren't exported because they may still
-change.
-
-```@docs
-@send
-@accept
-@select
-```
-
 ## Queues
 
 The queues aren't exported, because their names clash with DataStructures.jl.

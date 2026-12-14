@@ -14,9 +14,6 @@
 # as those of `Simple-Send-Accept.jl`. See `Select-Accept-Bounded-Buffer.jl`
 # for a process that can often accept either of two.
 #
-# `@send`, `@accept` and `@select` aren't exported yet, so they're imported by
-# name.
-#
 # | Parameter | Value |
 # |---|---|
 # | Processes | `n = 10`, set by `run_simulation(10)` at the end |
@@ -25,7 +22,6 @@
 # | Random seed | `SEED = 42`, so every run gives the same results |
 
 using EventLoom
-using EventLoom: @send, @accept, @select
 
 using Distributions: Uniform
 using Random

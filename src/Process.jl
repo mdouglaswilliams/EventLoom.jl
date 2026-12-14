@@ -61,9 +61,9 @@ use messages or the process store doesn't allocate them.
 - `:active`: the process is running
 - `:working`: the process is working or waiting
 - `:delayed`: the process is delayed (waiting for a resource, or for a
-      process to accept a message it sent with `EventLoom.@send`)
-- `:accepting`: the process is waiting in `EventLoom.@accept` or
-      `EventLoom.@select` for a message
+      process to accept a message it sent with [`@send`](@ref))
+- `:accepting`: the process is waiting in [`@accept`](@ref) or
+      [`@select`](@ref) for a message
 - `:interrupted`: the process has been interrupted by another process
 - `:suspended`: the process has suspended itself
 - `:terminated`: the process has terminated

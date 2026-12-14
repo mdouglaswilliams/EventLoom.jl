@@ -182,7 +182,6 @@ end
 
 
 # Processes for the message-passing tests below
-using EventLoom: @send, @accept, @select
 @process sign_server(log) begin
     for _ in 1:2
         r = @accept c sign_of(x) begin
@@ -2764,6 +2763,7 @@ end
             "start_simulation", "stop_simulation", "current_time",
             "current_trace", "current_trace!",
             "work", "hold", "suspend", "interrupt", "resume", "cancel",
+            "@send", "@accept", "@select",
             "Resource", "request", "release",
             "Variable", "Var", "ActivityStats", "ProcessStats", "increment!", "decrement!",
             "print_stats", "reset_stats!",

@@ -20,9 +20,6 @@
 # waiting to put. Both happen at the same time, and the producer then continues
 # first, so its line is printed above the consumer's.
 #
-# `@send`, `@accept` and `@select` aren't exported yet, so they're imported by
-# name.
-#
 # | Parameter | Value |
 # |---|---|
 # | Items | `n = 10`, set by `run_simulation(10)` at the end |
@@ -32,7 +29,6 @@
 # | Random seed | `SEED = 42`, so every run gives the same results |
 
 using EventLoom
-using EventLoom: @send, @accept, @select
 
 using Distributions: Uniform
 using Random

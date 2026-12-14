@@ -34,6 +34,7 @@ is a shorter tour.
 - [Scheduling](#scheduling)
 - [Activities](#activities)
 - [Processes](#processes)
+- [Messages](#messages)
 - [Resources](#resources)
 - [Statistics](#statistics)
 - [Plotting](#plotting)
@@ -338,6 +339,45 @@ end
 13.0: done
 ```
 
+## Messages
+
+Processes can send each other messages. `@send` waits until the other process
+accepts the message and answers it, and `@accept` waits for a message to arrive.
+The value of the `@accept` body is the answer:
+
+```julia
+@process clerk() begin
+    while true
+        @accept caller price(item, quantity) begin
+            work(1.0)                     # takes 1 time unit to answer
+            quantity * length(item)
+        end
+    end
+end
+
+@process buyer(item, quantity, seller) begin
+    cost = @send seller price(item, quantity)
+    println(current_time(), ": ", item, " costs ", cost)
+end
+
+@simulation begin
+    seller = clerk()
+    @schedule at 0.0 seller
+    @schedule at 1.0 buyer("tea", 2, seller)
+    @schedule at 1.5 buyer("coffee", 1, seller)
+    start_simulation()
+end
+```
+
+```
+2.0: tea costs 6
+3.0: coffee costs 6
+```
+
+`@select` accepts one message of several kinds, each with its own condition. The
+[manual](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/processes/#Messages-between-processes)
+explains all three.
+
 ## Resources
 
 A resource has a fixed number of units, such as tellers in a bank.
@@ -624,6 +664,7 @@ end
 | Modeling | `@event`, `@activity`, `@process`, `@schedule`, `@simulation`, `@with_resource`, `Event`, `Activity`, `Process`, `Simulation` |
 | Running | `start_simulation`, `stop_simulation`, `current_time`, `current_trace`, `current_trace!` |
 | Process control | `work`, `hold`, `suspend`, `interrupt`, `resume`, `cancel` |
+| Messages | `@send`, `@accept`, `@select` |
 | Resources | `Resource`, `request`, `release` |
 | Statistics | `Var` (or `Variable`), `ActivityStats`, `ProcessStats`, `increment!`, `decrement!`, `print_stats`, `reset_stats!`, `plot_history` |
 | Information | `greet` |
@@ -638,11 +679,6 @@ notice. That includes:
 - `EventLoom.succeed` and `EventLoom.fail`.
 - `EventLoom.current_process` and the process store, which lets a process keep
   its own data. The harbor example uses both.
-- message passing between processes, `EventLoom.@send`,
-  `EventLoom.@accept` and `EventLoom.@select`. The
-  [manual](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/processes/#Messages-between-processes)
-  explains them, and
-  [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) is an example.
 
 ## Examples
 
@@ -655,7 +691,7 @@ notice. That includes:
 | [Open-Loop-Bank-Model.jl](examples/Open-Loop-Bank-Model.jl) | The same bank with unlimited tellers, run 10,000 times to find how many tellers are needed for no customer to wait: an open-loop Monte Carlo model, with a nested `@simulation` for each run |
 | [Closed-Loop-Bank-Model.jl](examples/Closed-Loop-Bank-Model.jl) | The same bank with two tellers, run 10,000 times to find how long customers wait on average: a closed-loop Monte Carlo model, to compare with the open-loop one |
 | [Harbor-Model.jl](examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
-| [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages. These macros aren't exported, so the example imports them by name |
+| [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages |
 | [Simple-Send-Accept-With-Arguments.jl](examples/Simple-Send-Accept-With-Arguments.jl) | The same lock, with an argument in the message: each process sends its name, and the lock process prints who gets the lock |
 | [Simple-Send-Accept-With-Return-Value.jl](examples/Simple-Send-Accept-With-Return-Value.jl) | The same lock, with a message that returns a value: each process sends its number, and gets back a string saying that it has the lock |
 | [Select-Accept-With-State.jl](examples/Select-Accept-With-State.jl) | The same lock, written with `@select`: the lock server keeps track of whether the lock is held, and accepts `lock()` or `unlock()` accordingly |
