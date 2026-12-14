@@ -1,5 +1,7 @@
 MIT License
 
+Copyright (c) 2020 M. Douglas Williams, Anthony Dupont, Trystan Kaes
+
 Copyright (c) 2026 M. Douglas Williams
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

@@ -99,10 +99,11 @@ request. To pick up changes to the source without restarting Julia, load
 
 ## Origins
 
-EventLoom is based on SimLynx, a Julia reimplementation of the Racket
+EventLoom began as SimLynx under a new name, and has since been largely
+rewritten and extended. SimLynx is a Julia reimplementation of the Racket
 Simulation Collection by M. Douglas Williams and his students at the
-University of Colorado Denver. [Contributors.txt](Contributors.txt) lists the
-people who have contributed.
+University of Colorado Denver, released under the MIT License.
+[Contributors.txt](Contributors.txt) lists the people who have contributed.
 
 ## Use of AI
 
