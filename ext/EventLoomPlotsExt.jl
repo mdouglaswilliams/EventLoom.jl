@@ -52,15 +52,26 @@ function EventLoom.plot_history(hist::AccumulatedHistory{T};
     return nothing
 end
 
+const MAX_BARS = 1000       # more bars than this are too thin to see
+
+"Return whether integers from `low` to `high` can each have a bar."
+_fit_in_bars(low::Integer, high::Integer) =
+    typemin(Int) <= low && high <= typemax(Int) &&
+    Int128(high) - Int128(low) < MAX_BARS       # can't overflow
+
 """
-Plot a tallied history as a discrete histogram with an optional title and
-save to file.
+Plot a tallied history of integers with a bar per value, or as a continuous
+histogram if they are too far apart for that, with an optional title and save to
+file.
 """
 function EventLoom.plot_history(hist::TalliedHistory{T};
                                 file::Union{AbstractString, Nothing}=nothing,
                                 title::AbstractString="Histogram") where {T<:Integer}
     _check_values(hist)
     low, high = extrema(hist.data) # minimum and maximum data values
+    _fit_in_bars(low, high) ||
+        return _plot_histogram(Float64.(hist.data), file, title)
+    low, high = Int(low), Int(high) # small types could overflow below
     n = high-low+1 # range of data values
     histo = zeros(Int64,n) # empty histogram
     # Construct the histogram counts
@@ -89,8 +100,12 @@ function EventLoom.plot_history(hist::TalliedHistory{T};
                                 file::Union{AbstractString, Nothing}=nothing,
                                 title::AbstractString="Histogram") where {T<:Real}
     _check_values(hist)
-    # Build the histogram
-    p = histogram(hist.data, bins=100, title=title,
+    return _plot_histogram(hist.data, file, title)
+end
+
+"Plot `data` as a continuous histogram, and save it to `file` unless it is nothing."
+function _plot_histogram(data::Vector{<:Real}, file, title)
+    p = histogram(data, bins=100, title=title,
                   xlabel="Value", ylabel="Count",
                   legend=false)
     println("Displaying $title plot")

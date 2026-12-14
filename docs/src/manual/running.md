@@ -156,7 +156,8 @@ Tracing can produce a lot of output, so it's off by default.
 
 EventLoom uses no random numbers itself, so a model gives the same results
 every run if it seeds the random number generator first, with
-`Random.seed!(n)`. Things scheduled for the same time always run in the order
+`Random.seed!(n)`. Another version of Julia may give other random numbers from the
+same seed, and so other results. Things scheduled for the same time always run in the order
 they were scheduled.
 
 ## Many runs
