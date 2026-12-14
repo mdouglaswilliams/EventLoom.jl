@@ -477,6 +477,43 @@ end
 
 @process looker(out) begin out[] = EventLoom.waiting_processes() end
 
+# Messages whose arguments may not match
+@event accepts_in_event() begin @accept c knock() end
+@event answers_in_event() begin
+    @accept c add(x, y) begin x + y end
+end
+@event selects_in_event() begin
+    @select begin
+        @accept c knock()
+    end
+end
+@process tries(f) begin                         # notes the answer or the error
+    try
+        note("got $(repr(f()))")
+    catch e
+        e isa ArgumentError || rethrow()
+        note(e.msg)
+    end
+end
+@process typed() begin
+    @accept c twice(x::Int, more...) begin 2x + length(more) end
+end
+@process plain() begin
+    @accept c knock()
+    note("plain let in")
+end
+@process puts(open_pair) begin                  # two branches with one name
+    for _ in 1:2
+        @select begin
+            @accept c put(x) begin "one $x" end
+            @when open_pair begin
+                @accept c put(x, y) begin "two $x $y" end
+            end
+        end
+        open_pair = true
+    end
+end
+
 # Calls start_simulation while the simulation is already running
 @event nested_start_event() begin
     start_simulation()
@@ -2026,6 +2063,86 @@ end
             @test a.state === :terminated
             @test current_time() == 1.0
         end
+    end
+
+    @testset "@accept and @select outside a process explain the error" begin
+        for (event, name) in ((accepts_in_event(), "@accept"),
+                              (answers_in_event(), "@accept"),
+                              (selects_in_event(), "@select"))
+            err = try
+                @simulation begin
+                    @schedule at 0.0 event
+                    start_simulation()
+                end
+            catch e
+                e.task.exception
+            end
+            @test err isa ErrorException
+            @test err.msg == "$name must be called within a process"
+        end
+    end
+
+    @testset "a message with the wrong arguments fails in its sender" begin
+        # The receiver isn't disturbed, and answers the next message
+        empty!(RUN)
+        @simulation begin
+            p = adder()
+            @schedule at 0.0 p
+            @schedule at 1.0 tries(() -> @send p add(1))
+            @schedule at 2.0 tries(() -> @send p add(2, 3))
+            start_simulation()
+            @test isempty(waiting_processes())
+        end
+        @test RUN == ["1.0: adder() accepts add(x, y), not add(1)",
+                      "3.0: replied 5", "3.0: got 5"]
+
+        # Also if the messages are queued before the receiver accepts
+        empty!(RUN)
+        @simulation begin
+            p = adder()
+            @schedule at 0.0 tries(() -> @send p add(1))
+            @schedule at 0.0 tries(() -> @send p add(2, 3))
+            @schedule at 0.0 tries(() -> @send p add(4, 5, 6))
+            @schedule at 1.0 p
+            start_simulation()
+        end
+        @test sort(RUN) == sort(["1.0: adder() accepts add(x, y), not add(1)",
+            "2.0: replied 5", "2.0: got 5",
+            "2.0: Process adder() [terminated] has terminated, so it can't " *
+            "accept add"])
+
+        # Types and slurped arguments count, and so does having no arguments
+        empty!(RUN)
+        @simulation begin
+            p, q = typed(), plain()
+            @schedule at 0.0 p
+            @schedule at 0.0 q
+            @schedule at 1.0 tries(() -> @send p twice("a"))
+            @schedule at 2.0 tries(() -> @send p twice(3, 0, 0))
+            @schedule at 3.0 tries(() -> @send q knock(1))
+            @schedule at 4.0 tries(() -> @send q knock())
+            start_simulation()
+        end
+        @test RUN == ["1.0: typed() accepts twice(x::Int, more...), not twice(a)",
+                      "2.0: got 8", "3.0: plain() accepts knock(), not knock(1)",
+                      "4.0: plain let in", "4.0: got nothing"]
+    end
+
+    @testset "@select chooses a branch by its arguments too" begin
+        # put(1, 2) is for the second branch, which is closed at first, so it
+        # waits. put() is for neither
+        empty!(RUN)
+        @simulation begin
+            p = puts(false)
+            @schedule at 0.0 p
+            @schedule at 1.0 tries(() -> @send p put())
+            @schedule at 2.0 tries(() -> @send p put(1, 2))
+            @schedule at 3.0 tries(() -> @send p put(3))
+            start_simulation()
+            @test isempty(waiting_processes())
+        end
+        @test RUN[1] == "1.0: puts(false) accepts put(x) or put(x, y), not put()"
+        @test sort(RUN[2:3]) == ["3.0: got \"one 3\"", "3.0: got \"two 1 2\""]
     end
 
     @testset "waiting_processes lists the processes that haven't ended" begin
