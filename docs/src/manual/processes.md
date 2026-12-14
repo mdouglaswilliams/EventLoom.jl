@@ -206,8 +206,8 @@ Some things to keep in mind:
 - If you take units with `request`, give them back in a `finally` block.
 - A `catch` that catches every exception also catches the cancellation, and the
   process carries on.
-- A process that sent a message to the cancelled one, and has had no answer,
-  goes on waiting.
+- A process that sent a [message](#Messages-between-processes) to the cancelled
+  one, and has had no answer, gets an `ArgumentError`.
 
 ## Suspending
 
@@ -288,7 +288,9 @@ end
 - Sending doesn't disturb a process that is working, holding or suspended. The
   message waits until that process reaches an `@accept` for it.
 - Sending to a process that has terminated, or to the sender itself, throws an
-  `ArgumentError`.
+  `ArgumentError`. So does a message that never gets its answer, because the
+  other process ends first or an error ends the body of the `@accept`. The
+  sender can catch it and carry on.
 
 [Simple-Send-Accept.jl](../examples.md) uses messages to share a lock between
 ten processes.
@@ -367,6 +369,47 @@ continues first.
   process would wait forever.
 
 [Select-Accept-Bounded-Buffer.jl](../examples.md) is a longer example.
+
+## Processes that are stuck
+
+A run ends when nothing is left that can happen, even if some processes are
+still waiting. [`EventLoom.waiting_processes`](@ref)`()` lists the processes that
+have started and not ended. Here each process has the unit the other one needs:
+
+```@example processes
+@process greedy(first, second) begin
+    @with_resource first begin
+        work(1.0)
+        @with_resource second begin
+            work(1.0)
+        end
+    end
+end
+
+@simulation begin
+    pen, paper = Resource(1, "pen"), Resource(1, "paper")
+    @schedule at 0.0 greedy(pen, paper)
+    @schedule at 0.0 greedy(paper, pen)
+    start_simulation()
+    for p in EventLoom.waiting_processes()
+        println(current_time(), ": ", p)
+    end
+end
+```
+
+The state in brackets shows what each one is doing:
+
+| State | The process is |
+|---|---|
+| `delayed` | waiting for a resource, or for the answer to a message |
+| `accepting` | waiting for a message |
+| `suspended` | waiting to be scheduled |
+| `interrupted` | waiting to be resumed |
+| `working` | on the clock, if the run was stopped or had an `until` |
+
+A process in the list isn't always a mistake. One that serves others, like the
+store [above](#Choosing-between-messages) if nobody closes it, is left waiting
+for its next message.
 
 ## Errors in a process
 

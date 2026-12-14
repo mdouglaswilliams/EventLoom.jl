@@ -441,6 +441,39 @@ end
     end
 end
 
+# Processes whose messages may never be answered
+@process one_call(d = 0.0) begin                # accepts one knock, then ends
+    @accept c knock()
+    work(d)
+end
+@process careful(i, p) begin                    # notes why its message failed
+    try
+        @send p knock()
+        note("$i let in")
+    catch e
+        e isa ArgumentError || rethrow()
+        note("$i: $(e.msg)")
+        work(1.0)
+        note("$i carries on")
+    end
+end
+@process knocks(p) begin @send p knock() end    # doesn't catch the error
+@process slow_answer(fails) begin
+    try
+        @accept c knock() begin
+            work(5.0)
+            fails && error("boom")
+        end
+    catch e
+        fails || rethrow()
+        note("caught")
+    end
+    work(1.0)
+    note("slow_answer ends")
+end
+
+@process looker(out) begin out[] = EventLoom.waiting_processes() end
+
 # Calls start_simulation while the simulation is already running
 @event nested_start_event() begin
     start_simulation()
@@ -1904,6 +1937,132 @@ end
             start_simulation()
         end
         @test RUN == ["0.5: cancel gives true", "1.0: replied 5"]
+    end
+
+    @testset "a process that ends fails the messages it didn't accept" begin
+        refused = "Process one_call(2.0) [terminated] has terminated, so it " *
+                  "can't accept knock"
+        empty!(RUN)
+        @simulation begin
+            p = one_call(2.0)
+            @schedule at 0.0 p
+            for i in 1:3
+                @schedule at 1.0 careful(i, p)
+            end
+            start_simulation()
+            @test isempty(EventLoom.waiting_processes())
+        end
+        @test RUN == ["1.0: 1 let in", "3.0: 2: $refused", "3.0: 3: $refused",
+                      "4.0: 2 carries on", "4.0: 3 carries on"]
+    end
+
+    @testset "a sender that doesn't catch the error stops the run" begin
+        err = try
+            @simulation begin
+                p = one_call(2.0)
+                @schedule at 0.0 p
+                @schedule at 1.0 knocks(p)
+                @schedule at 1.0 knocks(p)
+                start_simulation()
+            end
+            nothing
+        catch e
+            e.task.exception
+        end
+        @test err isa EventLoom.ProcessError && err.time == 3.0
+        @test err.exception isa ArgumentError
+    end
+
+    @testset "cancelling a process fails the messages sent to it" begin
+        # Before it starts, so that the message is in its queue
+        empty!(RUN)
+        @simulation begin
+            p = one_call()
+            @schedule at 5.0 p
+            @schedule at 0.0 careful(1, p)
+            @schedule at 1.0 cancelling(p)
+            start_simulation()
+        end
+        @test length(RUN) == 3
+        @test RUN[1] == "1.0: cancel gives true"
+        @test startswith(RUN[2], "1.0: 1: ") && occursin("terminated", RUN[2])
+        @test RUN[3] == "2.0: 1 carries on"
+
+        # While it is handling the message
+        empty!(RUN)
+        @simulation begin
+            p = slow_answer(false)
+            @schedule at 0.0 p
+            @schedule at 0.0 careful(1, p)
+            @schedule at 1.0 cancelling(p)
+            start_simulation()
+        end
+        @test length(RUN) == 3
+        @test startswith(RUN[2], "1.0: 1: ")
+        @test occursin("didn't finish answering knock", RUN[2])
+        @test RUN[3] == "2.0: 1 carries on"
+    end
+
+    @testset "an error in an @accept body fails the message" begin
+        empty!(RUN)
+        @simulation begin
+            p = slow_answer(true)
+            @schedule at 0.0 p
+            @schedule at 0.0 careful(1, p)
+            start_simulation()
+        end
+        @test RUN[1] == "5.0: caught"
+        @test occursin("didn't finish answering knock", RUN[2])
+        @test sort(RUN[3:4]) == ["6.0: 1 carries on", "6.0: slow_answer ends"]
+    end
+
+    @testset "a sender cancelled just as its message fails" begin
+        empty!(RUN)
+        @simulation begin
+            p = one_call()
+            a = careful(1, p)
+            @schedule at 5.0 p
+            @schedule at 0.0 a
+            @schedule at 1.0 Event("both", () -> (cancel(p); cancel(a)))
+            start_simulation()
+            @test a.state === :terminated
+            @test current_time() == 1.0
+        end
+    end
+
+    @testset "waiting_processes lists the processes that haven't ended" begin
+        waiting(args...) = [(p.name, p.state)
+                            for p in EventLoom.waiting_processes(args...)]
+        sim = Simulation()
+        seen = Ref{Any}()
+        @simulation sim begin
+            r = Resource(1)
+            @schedule at 0.0 napper()
+            @schedule at 1.0 one_call()
+            @schedule at 2.0 holder(r)         # keeps its unit
+            @schedule at 3.0 holder(r)
+            @schedule at 3.5 Event("look", () -> (seen[] = waiting()))
+            @schedule at 9.0 sleeper()         # hasn't started by 4.0
+            start_simulation(until = 4.0)
+            @test [w[2] for w in waiting()] == [:suspended, :accepting, :delayed]
+            @test seen[] == waiting()
+            start_simulation(until = 10.0)     # the sleeper is working
+            @test waiting()[end] == ("sleeper()", :working)
+            foreach(cancel, EventLoom.waiting_processes())
+            start_simulation()
+            @test isempty(waiting())
+        end
+        @test isempty(waiting(sim))            # also after the simulation
+        @test_throws ErrorException EventLoom.waiting_processes()
+
+        # The process that asks isn't waiting
+        asked = Ref{Any}()
+        @simulation begin
+            @schedule at 0.0 sleeper()
+            @schedule at 1.0 looker(asked)
+            start_simulation()
+        end
+        @test [p.name for p in asked[]] == ["sleeper()"]
     end
 
     @testset "cancel between runs, and in another simulation" begin

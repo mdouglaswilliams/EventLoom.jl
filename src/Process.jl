@@ -48,6 +48,8 @@ Represents a process in a simulation.
       as a tuple, or `nothing`
 - `cancelling::Bool`: true from when [`cancel`](@ref) is called until the
       process runs again, and ends
+- `started::UInt64`: a number that puts processes in the order they started, or
+      0 if it hasn't
 
 A process made by a [`@process`](@ref) function builds its name only when
 `name` is read, as an event does (see [`Event`](@ref)). `queue`, `acceptors`
@@ -80,6 +82,7 @@ mutable struct Process <: ActiveElement
     visit::Any                      # a Visit (defined later) or nothing
     sending::Any                    # (Process, Message) or nothing
     cancelling::Bool
+    started::UInt64
     function Process(form::Union{String, CallName}, task::Task)
         x = new(form,
                 :created,
@@ -93,6 +96,7 @@ mutable struct Process <: ActiveElement
         x.visit = nothing
         x.sending = nothing
         x.cancelling = false
+        x.started = 0
         return x
     end
 end
@@ -140,6 +144,45 @@ function process_state!(process::Process, state::Symbol)
         @printf("%9.3f: %s\n", current_time(), process)
     end
 end
+
+"Record that the current process has started, for [`waiting_processes`](@ref)."
+function _process_started!()
+    sim = _sim()
+    process = sim.process
+    process.started = _next_seq()
+    push!(sim.processes, process)
+    return nothing
+end
+
+"""
+Record that the current process has ended. The messages it hasn't accepted fail
+(see [`@send`](@ref)).
+"""
+function _process_ended!()
+    sim = _sim()
+    process = sim.process
+    _leave_system!()
+    delete!(sim.processes, process)
+    process_state!(process, :terminated)
+    _refuse_queued!(process)
+    return nothing
+end
+
+"""
+    EventLoom.waiting_processes(sim = current_simulation())
+
+Return the processes that have started and not ended, in the order they started,
+without the one that is running. After a run with nothing left to do, they are
+the ones that are stuck, and each one's `state` shows what it is waiting for (see
+[`Process`](@ref)).
+
+That isn't always a mistake: a process that serves others, for example, is often
+left waiting for its next message, in the `:accepting` state.
+"""
+waiting_processes(sim = _sim()) =
+    sort!(Process[process for process in sim.processes
+                  if process !== sim.process];
+          by = process -> process.started)
 
 """
     _process_stats(body)
@@ -199,6 +242,7 @@ macro process(sig, body)
             Process(CallName($fname, ($(argvals...),), ($(kwvals...),)),
                     @task begin
                         try
+                            _process_started!()
                             $enter
                             $(esc(body))
                         catch e
@@ -209,8 +253,7 @@ macro process(sig, body)
                                 _failed!(e, catch_backtrace())
                             end
                         finally
-                            _leave_system!()
-                            process_state!(current_process(), :terminated)
+                            _process_ended!()
                             yieldto(_sim().control_task)
                         end
                     end)

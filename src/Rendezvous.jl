@@ -88,6 +88,52 @@ function _reply!(message::Message, response)
 end
 
 """
+    FailedMessage(exception)
+
+The response to a message that won't be answered. [`@send`](@ref) throws
+`exception` in the sender.
+"""
+struct FailedMessage
+    exception::Any
+end
+
+"""
+Fail the messages in the queue of `process`, which has ended. Their senders
+continue now, in the order they sent them.
+"""
+function _refuse_queued!(process::Process)
+    queue = getfield(process, :queue)
+    (isnothing(queue) || isempty(queue)) && return nothing
+    # _reply! puts each sender first, so start with the last
+    for message in reverse(queue)
+        _reply!(message, FailedMessage(_not_accepted(process, message.name)))
+    end
+    empty!(queue)
+    return nothing
+end
+
+_not_accepted(process::Process, name::Symbol) =
+    ArgumentError("$process has terminated, so it can't accept $name")
+
+"""
+    _answer!(process::Process, message::Message, acceptor::Acceptor)
+
+Run the body of an [`@accept`](@ref) in `process`, and send its value to the
+sender of `message`. Return the value. If the body throws, the message fails.
+"""
+function _answer!(process::Process, message::Message, acceptor::Acceptor)
+    response = try
+        acceptor.proc(message.args...)
+    catch
+        _reply!(message, FailedMessage(ArgumentError(
+            "$(process.name) didn't finish answering $(message.name)")))
+        rethrow()
+    end
+    _reply!(message, response)
+    return response
+end
+
+"""
     _accept(process::Process, name::Symbol)
 
 Wait until `process` receives a message called `name`, then reschedule its
@@ -135,7 +181,8 @@ send its value to the sender as the response. The sender waits until the body
 has finished, so the body can take simulated time, for example with
 [`work`](@ref). The value of the `@accept` expression is the response. A
 `return` in the body ends only the body, not the process, and gives the
-response.
+response. If an error, or [`cancel`](@ref), ends the body, `@send` throws an
+`ArgumentError` in the sender.
 
 The `signature` is <name>(<arg>...) where `name` is the name associated with
 the message and the `arg`s are bound to the corresponding values in the
@@ -155,9 +202,7 @@ macro accept(caller::Symbol, sig, body)
             # A new array each time, so processes never share their acceptors
             process.acceptors = [Acceptor($name, $(esc(proc)))]
             message, acceptor = _await_rendezvous(process)
-            response = acceptor.proc(message.args...)
-            _reply!(message, response)
-            response
+            _answer!(process, message, acceptor)
         end
     end
 end
@@ -310,14 +355,16 @@ function _send(sender::Process, callee::Process, name::Symbol, args::Vector{Any}
     callee === sender &&
         throw(ArgumentError("$sender can't send $name to itself"))
     callee.state === :terminated &&
-        throw(ArgumentError("$callee has terminated, so it can't accept $name"))
+        throw(_not_accepted(callee, name))
     message = Message(current_time(), sender, name, args)
     push!(callee.queue, message)
     sender.sending = (callee, message)
     _accepts(callee, name) && schedule_immediate(callee.notice)
     process_state!(sender, :delayed)
     _pause!(sender)
-    return sender.response
+    response = sender.response
+    response isa FailedMessage && throw(response.exception)
+    return response
 end
 
 """
@@ -331,7 +378,9 @@ without a body. Must be called within a process.
 The message waits in `callee`'s queue until `callee` reaches an `@accept` for
 it, so sending doesn't disturb a process that is working, holding or
 suspended. Sending to a process that has terminated, or to the sending process
-itself, throws an `ArgumentError`.
+itself, throws an `ArgumentError`. So does a message that isn't answered
+because `callee` ends first, for any reason, or because an error ends the body of
+its `@accept`. The sender can catch it and carry on.
 """
 macro send(callee, sig)
     if !(isa(callee, Symbol) ||
