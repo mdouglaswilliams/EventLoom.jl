@@ -143,6 +143,26 @@ function schedule_immediate(sim::Simulation, notice::Notice)
 end
 
 """
+    _schedulable(x)
+
+Return `x`, the value of the expression given to [`@schedule`](@ref), if it is an
+event, activity or process. Otherwise throw an `ArgumentError` that explains the
+likely mistake.
+"""
+_schedulable(element::ActiveElement) = element
+_schedulable(::Nothing) =
+    throw(ArgumentError("@schedule needs an event, activity or process, got " *
+                        "nothing. An ordinary function call, such as " *
+                        "println(...), runs at once: put it in an @event, and " *
+                        "schedule that"))
+_schedulable(f::Function) =
+    throw(ArgumentError("@schedule needs an event, activity or process, got " *
+                        "the function $f. Call it to make one, as in $f(...)"))
+_schedulable(x) =
+    throw(ArgumentError("@schedule needs an event, activity or process, got " *
+                        _short_string(x)))
+
+"""
     @schedule now <expr>
     @schedule immediate <expr>
 
@@ -160,7 +180,7 @@ that has been interrupted: continue it with [`resume`](@ref).
 macro schedule(sym::Symbol, expr)
     if sym === :now
         return quote
-            let element = $(esc(expr))
+            let element = _schedulable($(esc(expr)))
                 if isa(element, Process)
                     _check_can_schedule(_sim(), element)
                     schedule_now(element.notice)
@@ -172,7 +192,7 @@ macro schedule(sym::Symbol, expr)
     end
     if sym === :immediate
         return quote
-            let element = $(esc(expr))
+            let element = _schedulable($(esc(expr)))
                 if isa(element, Process)
                     _check_can_schedule(_sim(), element)
                     schedule_immediate(element.notice)
@@ -209,7 +229,7 @@ end
 macro schedule(sym::Symbol, arg, expr)
     if sym === :at
         return quote
-            let element = $(esc(expr))
+            let element = _schedulable($(esc(expr)))
                 if isa(element, Process)
                     # Check before changing the notice, which may be on a list
                     _check_can_schedule(_sim(), element)
@@ -223,7 +243,7 @@ macro schedule(sym::Symbol, arg, expr)
     end
     if sym === :in
          return quote
-            let element = $(esc(expr))
+            let element = _schedulable($(esc(expr)))
                 if isa(element, Process)
                     # Check before changing the notice, which may be on a list
                     _check_can_schedule(_sim(), element)
