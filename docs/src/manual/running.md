@@ -224,9 +224,10 @@ waits within one run aren't, so don't use it on those.
 The
 [open-loop and closed-loop bank examples](../examples.md) do 10,000 runs each.
 
-Do the runs one after another, as here. Simulations can't run at the same time
-on different threads, for example with `Threads.@threads` or `Threads.@spawn`,
-because the current simulation is shared by the whole Julia session. To use
+Do the runs one after another, as here. Simulations can't run at the same time in
+different tasks, for example with `@async`, `Threads.@spawn` or
+`Threads.@threads`, because the current simulation is shared by the whole Julia
+session. Starting one while another task's is running throws an error. To use
 several cores, run separate Julia processes, for example with the `Distributed`
 standard library.
 

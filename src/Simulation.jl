@@ -156,21 +156,65 @@ current_notice() = _sim().notice
 current_process() = _sim().process
 
 "Return the value of the property key for the current process."
-current_process_store(key::Symbol) = current_process().storage[key]
+current_process_store(key::Symbol) =
+    _storing_process("current_process_store").storage[key]
 
 "Sets the value of the property key for the current process."
 function current_process_store!(key::Symbol, value)
-    current_process().storage[key] = value
+    _storing_process("current_process_store!").storage[key] = value
+end
+
+"Return the current process, or throw an error that says `name` needs one."
+function _storing_process(name::String)
+    process = current_process()
+    isnothing(process) && error("$name must be called within a process")
+    return process
 end
 
 "Returns the control_task field of the current simulation."
 control_task() = _sim().control_task
 
-"Make `sim` the current simulation."
-function _set_current_simulation!(sim::Union{Simulation, Nothing})
-    CURRENT_SIMULATION[] = sim
-    return sim
+# Held while the current simulation changes, as tasks on several threads may try
+const CURRENT_LOCK = ReentrantLock()
+
+"""
+    _enter!(sim::Simulation, task::Task)
+
+Make `sim` the current simulation, with `task` as its control task. Return what
+[`_leave!`](@ref) needs to undo that: the simulation that was current, and the
+control task `sim` had, which matter when simulations are nested.
+
+Throw an error if the simulation that is current is another task's. There is one
+current simulation for the whole Julia session, so the two would mix up their
+clocks and processes.
+"""
+function _enter!(sim::Simulation, task::Task)
+    lock(CURRENT_LOCK) do
+        current = CURRENT_SIMULATION[]
+        isnothing(current) || _runs_in(current, current_task()) ||
+            error("a simulation is already running in another task: " *
+                  "simulations can't run at the same time, with @async or on " *
+                  "several threads, so run them one after another, or in " *
+                  "separate Julia processes")
+        previous = (current, sim.control_task)
+        CURRENT_SIMULATION[] = sim
+        sim.control_task = task
+        return previous
+    end
 end
+
+"Undo [`_enter!`](@ref), which returned `previous`."
+function _leave!(sim::Simulation, previous)
+    lock(CURRENT_LOCK) do
+        CURRENT_SIMULATION[], sim.control_task = previous
+    end
+    return nothing
+end
+
+"Return whether `task` runs the body or an event of `sim`, or its current process."
+_runs_in(sim::Simulation, task::Task) =
+    task === sim.control_task ||
+    (!isnothing(sim.process) && task === sim.process.task)
 
 # simulation function and @simulation macro
 
@@ -180,25 +224,25 @@ end
 Call `f()` within the simulation environment `sim` (by default, a new one) and
 return its result. `f` runs in a new task, which becomes the simulation's
 control task, with `sim` as the current simulation. Afterwards the previous
-current simulation is restored, even if `f` throws, so simulations can be
-nested.
+current simulation is restored, even if `f` throws.
+
+Simulations can be nested, but can't run at the same time in different tasks, with
+`@async` or on several threads. That throws an error.
 
 An error in `f` is rethrown as a `TaskFailedException` that wraps the original
 error and its backtrace.
 """
 function simulation(f::Function, sim::Simulation = Simulation())
-    task = @async begin
-        old_simulation = current_simulation()
-        _set_current_simulation!(sim)
-        sim.control_task = current_task()
-        sim.started == 0 && (sim.started = _next_seq())
-        try
-            f()
-        finally
-            _set_current_simulation!(old_simulation)
-        end
+    task = @task f()
+    previous = _enter!(sim, task)
+    sim.started == 0 && (sim.started = _next_seq())
+    try
+        Base.schedule(task)
+        return fetch(task)
+    finally
+        # Here, not in the task, as Ctrl-C can end the fetch and not the task
+        _leave!(sim, previous)
     end
-    return fetch(task)
 end
 
 """
