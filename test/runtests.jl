@@ -441,6 +441,15 @@ end
     end
 end
 
+# Calls start_simulation while the simulation is already running
+@event nested_start_event() begin
+    start_simulation()
+end
+
+@process nested_start_process() begin
+    start_simulation()
+end
+
 @testset "EventLoom.jl" begin
     @testset "Event" begin
         e = Event("manual", () -> 42)
@@ -1848,6 +1857,24 @@ end
         @test s.time_in_system.stats.n == 0
     end
 
+    @testset "cancel an interrupted process that hasn't started" begin
+        empty!(RUN)
+        s = ProcessStats()
+        out = Ref{Any}()
+        @simulation begin
+            p = leaver("early", s, () -> push!(RUN, "the body ran"))
+            @schedule at 5.0 p
+            @schedule at 1.0 snatch(p, out)
+            @schedule at 2.0 cancelling(p)
+            start_simulation()
+            @test p.state === :terminated
+            @test current_time() == 2.0
+            @test_throws ArgumentError resume(p, out[])
+        end
+        @test RUN == ["1.0: snatched", "2.0: cancel gives true"]
+        @test s.time_in_system.stats.n == 0
+    end
+
     @testset "a process can cancel itself, clean up slowly, or refuse" begin
         empty!(RUN)
         @simulation begin
@@ -2181,6 +2208,33 @@ end
             # The rest can still be run
             @simulation sim start_simulation()
             @test sim.time == 5.0
+        end
+    end
+
+    @testset "start_simulation can't be called while it is running" begin
+        for nested in (nested_start_event(), nested_start_process())
+            empty!(RUN)
+            sim = Simulation()
+            err = try
+                @simulation sim begin
+                    @schedule at 1.0 nested
+                    @schedule at 2.0 ping(1)
+                    start_simulation(until = 1.5)
+                end
+                nothing
+            catch e
+                e.task.exception
+            end
+            # An error in a process is wrapped in a ProcessError
+            err isa EventLoom.ProcessError && (err = err.exception)
+            @test err isa ErrorException &&
+                  occursin("already running", err.msg)
+            @test isempty(RUN)
+            @test sim.time == 1.0
+            # The run has ended, so it can be continued
+            @test !sim.running
+            @simulation sim start_simulation()
+            @test sim.time == 2.0
         end
     end
 
