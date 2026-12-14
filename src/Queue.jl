@@ -23,16 +23,31 @@ isempty(queue::AbstractQueue) = length(queue.data) == 0
 first(queue::AbstractQueue) = queue.data[1]
 last(queue::AbstractQueue) = queue.data[end]
 
+# Looping over a queue gives its items, the next one out first
+Base.iterate(queue::AbstractQueue, state...) = iterate(queue.data, state...)
+Base.eltype(::Type{<:AbstractQueue{T}}) where {T<:Any} = T
+
 "Add an item to the queue (the same as [`enqueue!`](@ref))."
-add!(queue::AbstractQueue{T}, item::T; kwargs...) where {T<:Any} =
-    enqueue!(queue, item; kwargs...)
+add!(queue::AbstractQueue, item; kwargs...) = enqueue!(queue, item; kwargs...)
+
+# An item of another type is converted, as for a Vector{T}. Each type of queue has
+# its own method for an item of type T
+enqueue!(queue::AbstractQueue{T}, item; kwargs...) where {T<:Any} =
+    enqueue!(queue, convert(T, item)::T; kwargs...)
 
 """
     remove!(queue, item)
 
 Remove an item from anywhere in the queue. Throws an `ArgumentError`, leaving
 the queue unchanged, if the item is not in the queue.
+
+It looks for `item` itself, with `===`, and not for another object that is equal to
+it, so it removes the right one of two customers with the same data. Numbers and
+strings are the same item if they have the same value. If the item is in the queue
+more than once, the next one out is removed.
 """
+remove!(queue::AbstractQueue{T}, item) where {T<:Any} =
+    remove!(queue, convert(T, item)::T)
 function remove!(queue::AbstractQueue{T}, item::T) where {T<:Any}
     ndx = findfirst(x -> x === item, queue.data)
     isnothing(ndx) &&
@@ -54,8 +69,10 @@ A first-in, first-out queue of items of type `T` (`Any` by default):
 [`dequeue!`](@ref) takes the item that has been in the queue longest. Also
 called `FifoQueue`.
 
-`length`, `isempty`, `first` (the next item out) and `last` work as for other
-collections, and [`remove!`](@ref) takes an item from anywhere in the queue.
+`length`, `isempty`, `first` (the next item out), `last`, `in` and `for` loops work
+as for other collections, with the next item out first. Don't change the queue while
+looping over it: loop over `collect(queue)` instead. [`remove!`](@ref) takes an item
+from anywhere in the queue.
 
 # Fields
 - `n::Variable{Int64}`: the number of items in the queue, with statistics

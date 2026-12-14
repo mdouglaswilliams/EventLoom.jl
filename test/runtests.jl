@@ -1257,6 +1257,30 @@ end
         @test out == "    0.000: Process idle() [working]\n"
     end
 
+    @testset "@schedule explains what it can't schedule" begin
+        # Checked by the @schedule itself, in each form, and not during the run
+        nothings = (() -> @schedule(at, 1.0, nothing), () -> @schedule(in, 1.0, nothing),
+                    () -> @schedule(now, nothing), () -> @schedule(immediate, nothing))
+        functions = (() -> @schedule(at, 1.0, ping), () -> @schedule(in, 1.0, ping),
+                     () -> @schedule(now, ping), () -> @schedule(immediate, ping))
+        message(f) = @simulation try f(); "" catch e
+            e isa ArgumentError ? e.msg : rethrow()
+        end
+        for f in nothings
+            @test occursin("got nothing", message(f))
+        end
+        for f in functions
+            @test occursin("ping(...)", message(f))
+        end
+        @test occursin("got 5", message(() -> @schedule now 5))
+        # Nothing is scheduled
+        @simulation begin
+            @test_throws ArgumentError @schedule at 1.0 nothing
+            start_simulation()
+            @test current_time() == 0.0
+        end
+    end
+
     @testset "start_simulation runs events and processes in time order" begin
         empty!(RUN)
         @simulation begin
@@ -3168,6 +3192,40 @@ end
             start_simulation(until = 4.0)
         end
         @test q.n.stats.mean == 0.75
+    end
+
+    @testset "queues convert items, as other collections do" begin
+        enqueue!, remove! = EventLoom.enqueue!, EventLoom.remove!
+        for Q in (Queue, LifoQueue, EventLoom.PriorityQueue)
+            q = Q{Float64}()
+            enqueue!(q, 1)
+            EventLoom.add!(q, 2)
+            @test sort(q.data) == [1.0, 2.0]
+            remove!(q, 1)
+            @test q.data == [2.0]
+            @test q.n[] == 1
+            @test_throws MethodError enqueue!(q, "x")
+            @test q.n[] == 1                    # unchanged by the error
+        end
+        q = EventLoom.PriorityQueue{String}()
+        enqueue!(q, SubString("Bob", 1))
+        enqueue!(q, SubString("Cy", 1); priority = 1)
+        @test q.data == ["Cy", "Bob"]
+    end
+
+    @testset "queues can be looped over, the next item out first" begin
+        for (Q, out) in ((Queue, [1, 2, 3]), (LifoQueue, [3, 2, 1]),
+                         (EventLoom.PriorityQueue, [1, 2, 3]))
+            q = Q{Int}()
+            @test collect(q) == Int[]
+            foreach(i -> EventLoom.enqueue!(q, i), 1:3)
+            @test [x for x in q] == out
+            @test collect(q) isa Vector{Int}
+            @test 2 in q
+            @test !(4 in q)
+            @test count(isodd, q) == 2
+            @test length(q) == 3                # still there
+        end
     end
 
     @testset "queue constructors and FifoQueue" begin
