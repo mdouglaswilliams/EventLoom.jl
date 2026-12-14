@@ -31,7 +31,6 @@ simulation.
 - `future_event_list::EventHeap`: the future event list, a binary heap (see
       [`EventHeap`](@ref))
 - `control_task::Task`: the task executing the simulation
-- `monitors::Array{Function, 1}`: functions called as the simulation runs
 - `status::Union{Nothing, Bool}`: the status of the last stop (see
       [`stop_simulation`](@ref)), or nothing
 - `error::Any`: the [`ProcessError`](@ref) of a process that failed during
@@ -66,7 +65,6 @@ mutable struct Simulation
     now_event_list::Array{Notice, 1}
     future_event_list::EventHeap
     control_task::Task
-    monitors::Array{Function, 1}
     status::Union{Nothing, Bool}
     error::Any
     resources::Base.IdSet{Any}       # Resource is defined later
@@ -85,7 +83,6 @@ mutable struct Simulation
                        Array{Notice, 1}(undef, 0),   # now_event_list
                        EventHeap(),                  # future_event_list
                        current_task(),               # control_task
-                       Array{Function, 1}(undef, 0), # monitors
                        nothing,                      # status
                        nothing,                      # error
                        Base.IdSet{Any}(),            # resources

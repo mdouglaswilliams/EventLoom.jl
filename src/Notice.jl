@@ -58,6 +58,3 @@ earliest notice first and break ties first in, first out.
 """
 Base.isless(notice_1::Notice, notice_2::Notice) =
     isless((notice_1.time, notice_1.seq), (notice_2.time, notice_2.seq))
-
-"Ascending order function for event lists, consistent with `isless`."
-islessorequal(notice_1::Notice, notice_2::Notice) = !(notice_2 < notice_1)

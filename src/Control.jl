@@ -174,6 +174,7 @@ end
 
 Schedule an event, activity or process, the value of `expr`, to run at time `time`, or
 `delta` time units from now. The time can't be earlier than the current time.
+Something scheduled for `Inf` never runs.
 Things scheduled for the same time run in the order they were scheduled.
 
 Calling an event or process function, such as `arrive("Ann")`, only creates
@@ -272,7 +273,8 @@ end
 
 Let `delay` time units pass in the current process: the process stops here,
 other events and processes run, and it continues at `current_time() + delay`.
-`delay` can't be negative. Call it from a process only. Another event or
+`delay` can't be negative. If it is `Inf`, the process waits until it is
+interrupted or cancelled. Call it from a process only. Another event or
 process can take the process off the clock with [`interrupt`](@ref).
 
 [`hold`](@ref) does the same, for when the process is waiting rather than
@@ -427,8 +429,11 @@ function _run!(sim::Simulation, until::Float64)
            _next_time(sim.future_event_list) > sim.time
             (_start_waiting!(sim) || _end_patience!(sim)) && continue
         end
-        until < Inf && isempty(sim.now_event_list) &&
-            _next_time(sim.future_event_list) > until && break
+        # Nothing is ever due at Inf, so the clock doesn't go there
+        if isempty(sim.now_event_list)
+            next = _next_time(sim.future_event_list)
+            (next > until || next == Inf) && break
+        end
         # The now event list first, then the future event list; when both are
         # empty, there are no more events
         notice = isempty(sim.now_event_list) ?
@@ -521,7 +526,7 @@ Interrupt the execution of a waiting process and return its notice, to pass to
   queue, and the notice's `time` is 0. Resumed, it asks for the resource
   again: it takes the units if it can, or joins the queue behind the others
   with its priority. Its wait, from its first request, is recorded once it
-  gets them. To take
+  gets them, or when the run ends, as for a process in the queue. To take
   a process out of the queue for good, use [`cancel`](@ref).
 - A process waiting in `EventLoom.@accept` for a message stops waiting, and
   the notice's `time` is 0. Resumed, it waits again, and takes at once a
@@ -594,8 +599,8 @@ simulation carries on.
 
 - A process that hasn't started never runs.
 - A process can cancel itself, which ends it at once.
-- The wait of a process in a resource's queue is recorded in the resource's
-  `abandoned` variable, not in `wait`. Its time in the system is recorded in its [`ProcessStats`](@ref),
+- The wait of a process in a resource's queue, or interrupted while it was in it,
+  is recorded in the resource's `abandoned` variable, not in `wait`. Its time in the system is recorded in its [`ProcessStats`](@ref),
   if it has one.
 - Units taken with [`request`](@ref) are given back only if the process does it,
   in a `finally` block.
@@ -658,6 +663,7 @@ function _stop_waiting!(sim::Simulation, process::Process)
     elseif process.state === :delayed
         _leave_queue!(sim, process; abandon = true)
     end
+    _abandon_interrupted!(sim, process)
     process.sending = nothing
     _listed!(process, nothing)
     return nothing

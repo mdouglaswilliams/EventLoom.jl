@@ -405,7 +405,7 @@ The state in brackets shows what each one is doing:
 | `accepting` | waiting for a message |
 | `suspended` | waiting to be scheduled |
 | `interrupted` | waiting to be resumed |
-| `working` | on the clock, if the run was stopped or had an `until` |
+| `working` | on the clock, if the run was stopped or had an `until`, or it called `hold(Inf)` |
 
 A process in the list isn't always a mistake. One that serves others, like the
 store [above](#Choosing-between-messages) if nobody closes it, is left waiting

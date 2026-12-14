@@ -70,6 +70,10 @@ end
     work(5.0)
     note("sleeper wakes")
 end
+@process forever() begin
+    hold(Inf)
+    note("forever wakes")
+end
 @process longjob() begin
     work(10.0)
     note("longjob wakes")
@@ -502,9 +506,6 @@ end
         @test isless(a, b)
         @test sort([b, a]) == [a, b]
         @test minimum([b, c, a]) === a
-        @test EventLoom.islessorequal(a, b)
-        @test !EventLoom.islessorequal(b, a)
-        @test EventLoom.islessorequal(b, b)
     end
 
     @testset "Notice ties are first in, first out" begin
@@ -513,8 +514,6 @@ end
         c = Notice(2.5, nothing)
         @test c.seq > b.seq                 # insertion numbers increase
         @test b < c && !(c < b)             # equal times: earlier one first
-        @test EventLoom.islessorequal(b, c)
-        @test !EventLoom.islessorequal(c, b)
 
         # Many notices at the same time come out in insertion order,
         # whatever order they are sorted from.
@@ -2297,8 +2296,8 @@ end
         @test (r.wait.stats.n, r.wait.stats.mean) == (2, 5.0)     # 0 and 10
         @test r.queue_length.stats.mean ≈ 8 / 12    # queued for [0, 2), [4, 10)
 
-        # A process interrupted and never resumed has left: its wait isn't
-        # recorded, at the end of the run or otherwise
+        # A process interrupted and never resumed is still waiting: the time it
+        # has waited so far is recorded at the end of the run
         r = Resource(1)
         @simulation begin
             @schedule at 0.0 shopper(r, "a", 5.0)
@@ -2307,7 +2306,88 @@ end
             @schedule at 1.0 snatch(c, Ref{Any}(nothing))
             start_simulation()
         end
-        @test (r.wait.stats.n, r.queue_length.value, length(r.queue)) == (1, 0, 0)
+        @test r.wait.history.data == [0.0, 5.0]
+        @test (r.queue_length.value, length(r.queue)) == (0, 0)
+    end
+
+    @testset "continuing a run replaces the wait of an interrupted process" begin
+        # b asks at 0 and is interrupted at 1. It is resumed at 8, when the
+        # unit is free, so its full wait is 8
+        r = Resource(1)
+        out = Ref{Any}()
+        @simulation begin
+            @schedule at 0.0 shopper(r, "a", 5.0)
+            b = shopper(r, "b", 1.0)
+            @schedule at 0.0 b
+            @schedule at 1.0 snatch(b, out)
+            start_simulation(until = 3.0)
+            @test r.wait.history.data == [0.0, 3.0]
+            start_simulation(until = 4.0)
+            @test r.wait.history.data == [0.0, 4.0]
+            start_simulation(until = 8.0)
+            resume(b, out[])
+            start_simulation()
+        end
+        @test r.wait.history.data == [0.0, 8.0]
+        @test r.abandoned.stats.n == 0
+    end
+
+    @testset "cancelling a process interrupted in a queue records its wait" begin
+        for resumed in (false, true)
+            r = Resource(1)
+            out = Ref{Any}()
+            @simulation begin
+                @schedule at 0.0 shopper(r, "a", 10.0)
+                b = shopper(r, "b", 1.0)
+                @schedule at 1.0 b
+                @schedule at 2.0 snatch(b, out)
+                # Also if it has been resumed, but hasn't asked again yet
+                @schedule at 4.0 Event("end", () -> begin
+                    resumed && resume(b, out[])
+                    cancel(b)
+                end)
+                start_simulation()
+                @test b.state === :terminated
+            end
+            @test r.abandoned.history.data == [3.0]
+            @test r.wait.history.data == [0.0]
+        end
+        # One interrupted while it has the unit isn't waiting for it
+        r = Resource(1)
+        @simulation begin
+            b = shopper(r, "b", 5.0)
+            @schedule at 0.0 b
+            @schedule at 2.0 snatch(b, Ref{Any}())
+            @schedule at 4.0 cancelling(b)
+            start_simulation()
+        end
+        @test r.abandoned.stats.n == 0
+        @test r.wait.history.data == [0.0]
+    end
+
+    @testset "a time of Inf never comes" begin
+        empty!(RUN)
+        v = Variable(2.0)
+        @simulation begin
+            p = forever()
+            @schedule at 1.0 p
+            @schedule at Inf ping(1)
+            @schedule at 3.0 ping(2)
+            start_simulation()
+            @test current_time() == 3.0
+            @test v.stats.mean == 2.0
+            @test p.state === :working
+            @test EventLoom.waiting_processes() == [p]
+            start_simulation(until = 5.0)
+            @test current_time() == 5.0
+            # It can still be interrupted, or cancelled
+            notice = interrupt(p)
+            notice.time = 1.0
+            resume(p, notice)
+            start_simulation()
+            @test current_time() == 6.0
+        end
+        @test RUN == ["3.0: ping 2", "6.0: forever wakes"]
     end
 
     @testset "resume needs the process's own notice" begin
