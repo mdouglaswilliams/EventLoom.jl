@@ -112,7 +112,7 @@ EventLoom was developed from SimLynx with the help of
 much of the code, tests and documentation, reviewed the code, and automated
 much of the development workflow. The commits it contributed to, which so far
 are all of them, name it as a co-author. M. Douglas Williams directed the
-work.
+work and has reviewed all of the source code.
 
 ## License
 
