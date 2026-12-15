@@ -1350,6 +1350,21 @@ end
         @test RUN == ["5.0: ping first", "5.0: sleeper wakes"]
     end
 
+    @testset "a process is active while it runs, also after a wait" begin
+        states = Symbol[]
+        p = nester(() -> begin
+            push!(states, p.state)
+            work(2.0)
+            push!(states, p.state)
+        end)
+        @simulation begin
+            @schedule at 0.0 p
+            @schedule at 1.0 Event("look", () -> push!(states, p.state))
+            start_simulation()
+        end
+        @test states == [:active, :working, :active]
+    end
+
     @testset "resume continues for the time remaining" begin
         # longjob works until t=10; interrupted at t=2 (8 left), resumed at t=4
         empty!(RUN)
@@ -1979,6 +1994,20 @@ end
         @test RUN == ["1.0: a starts", "2.0: b starts"]
     end
 
+    @testset "a resource without a limit stays unlimited" begin
+        r = Resource("customers")
+        seen = Int[]
+        look() = push!(seen, r.available[], r.allocated[])
+        @simulation begin
+            @schedule at 0.0 shopper(r, "a", 2.0)
+            @schedule at 0.0 shopper(r, "b", 2.0)
+            @schedule at 1.0 Event("look", look)
+            start_simulation()
+            look()
+        end
+        @test seen == [typemax(Int), 2, typemax(Int), 0]
+    end
+
     @testset "higher priorities are served first" begin
         empty!(RUN)
         r = Resource(1)
@@ -2209,6 +2238,28 @@ end
             @test busy[].wait.stats.n == 1              # only the holder's
             @test busy[].abandoned.history.data == (what == "queue" ? [2.0] : [])
         end
+    end
+
+    @testset "cancel in a resource's queue, after an answered message" begin
+        empty!(RUN)
+        r = Resource(1)
+        @simulation begin
+            d = one_call()
+            p = leaver("p", nothing, () -> begin
+                @send d knock()
+                @with_resource r begin note("never") end
+            end)
+            @schedule at 0.0 d
+            @schedule at 0.0 shopper(r, "s", 9.0)
+            @schedule at 1.0 p
+            @schedule at 3.0 cancelling(p)
+            start_simulation()
+        end
+        @test RUN == ["0.0: s starts", "3.0: cancel gives true",
+                      "3.0: p gets EventLoom.CancelProcess", "3.0: p cleans up",
+                      "9.0: s ends"]
+        @test r.abandoned.history.data == [2.0]
+        @test r.queue_length[] == 0
     end
 
     @testset "cancel gives back units" begin
@@ -2670,6 +2721,20 @@ end
             @test RUN == ["0.0: holding", "5.0: freed by event", "5.0: b starts",
                           "5.0: c gives up", "6.0: b ends"]
         end
+    end
+
+    @testset "patience that runs out at the same time, in the order asked" begin
+        empty!(RUN)
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 shopper(r, "s", 9.0)
+            for (name, t) in (("a", 4.0), ("b", 3.0), ("c", 2.0))
+                @schedule at 5.0 - t patient(r, name, t, 1.0)
+            end
+            start_simulation()
+        end
+        @test RUN == ["0.0: s starts", "5.0: a gives up", "5.0: b gives up",
+                      "5.0: c gives up", "9.0: s ends"]
     end
 
     @testset "patience with several units, priorities and interrupts" begin
@@ -3136,6 +3201,22 @@ end
         @test reset_stats!(u) === u
     end
 
+    @testset "reset_stats! keeps the wait of an interrupted process" begin
+        # p waits from 1, is interrupted from 2 to 4, and is served at 6
+        r = Resource(1)
+        notice = Ref{Any}(nothing)
+        @simulation begin
+            p = shopper(r, "p", 1.0)
+            @schedule at 0.0 shopper(r, "s", 6.0)
+            @schedule at 1.0 p
+            @schedule at 2.0 snatch(p, notice)
+            @schedule at 3.0 Event("reset", () -> reset_stats!(r))
+            @schedule at 4.0 Event("resume", () -> resume(p, notice[]))
+            start_simulation()
+        end
+        @test r.wait.history.data == [5.0]
+    end
+
     @testset "reset_stats! on a queue keeps its items" begin
         q = Queue{Int}()
         EventLoom.enqueue!(q, 1)
@@ -3233,8 +3314,20 @@ end
         @test Queue{Int}().n.history !== nothing
         @test Queue{Int}(history = false).n.history === nothing
         @test Queue(history = false).n.history === nothing
+        @test Queue().n.history !== nothing
+        @test LifoQueue().n.history !== nothing
+        @test EventLoom.PriorityQueue().n.history !== nothing
         @test LifoQueue{Int}(history = false).n.history === nothing
         @test FifoQueue{Int}(history = false).n.stats !== nothing
+    end
+
+    @testset "remove! takes the next one out of two that are the same" begin
+        for Q in (Queue, LifoQueue, EventLoom.PriorityQueue)
+            q = Q{Int}()
+            foreach(x -> EventLoom.enqueue!(q, x), (1, 2, 1))
+            EventLoom.remove!(q, 1)
+            @test q.data == [2, 1]
+        end
     end
 
     @testset "PriorityQueue gives the highest priority first" begin
