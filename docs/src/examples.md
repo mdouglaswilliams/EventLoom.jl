@@ -45,3 +45,11 @@ Then press Backspace to return to the Julia prompt and run the example:
 ```julia
 include("examples/Process-Based-Bank-Model.jl")
 ```
+
+## Without EventLoom
+
+[Simple-Simulation.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Simple-Simulation.jl)
+is a complete, simplified discrete-event simulation engine in about 100 lines,
+with a small model of customers arriving and leaving. It doesn't use EventLoom:
+it shows the methods EventLoom is built on, and [How it works](how-it-works.md)
+walks through it.
