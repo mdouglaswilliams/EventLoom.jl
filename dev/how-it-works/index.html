@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>How it works · EventLoom.jl</title><meta name="title" content="How it works · EventLoom.jl"/><meta property="og:title" content="How it works · EventLoom.jl"/><meta property="twitter:title" content="How it works · EventLoom.jl"/><meta name="description" content="Documentation for EventLoom.jl."/><meta property="og:description" content="Documentation for EventLoom.jl."/><meta property="twitter:description" content="Documentation for EventLoom.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">EventLoom.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><a class="tocitem" href="../background/">Background</a></li><li><span class="tocitem">Manual</span><ul><li><a class="tocitem" href="../manual/events/">Events and scheduling</a></li><li><a class="tocitem" href="../manual/activities/">Activities</a></li><li><a class="tocitem" href="../manual/processes/">Processes</a></li><li><a class="tocitem" href="../manual/messages/">Messages</a></li><li><a class="tocitem" href="../manual/resources/">Resources</a></li><li><a class="tocitem" href="../manual/statistics/">Statistics and plotting</a></li><li><a class="tocitem" href="../manual/running/">Running a simulation</a></li></ul></li><li class="is-active"><a class="tocitem" href>How it works</a><ul class="internal"><li><a class="tocitem" href="#Events-and-the-future-event-list"><span>Events and the future event list</span></a></li><li><a class="tocitem" href="#The-simulation-and-scheduling"><span>The simulation and scheduling</span></a></li><li><a class="tocitem" href="#Letting-time-pass-and-the-main-loop"><span>Letting time pass and the main loop</span></a></li><li><a class="tocitem" href="#Processes"><span>Processes</span></a></li><li><a class="tocitem" href="#A-model-and-its-run"><span>A model and its run</span></a></li><li><a class="tocitem" href="#From-this-engine-to-EventLoom"><span>From this engine to EventLoom</span></a></li></ul></li><li><a class="tocitem" href="../examples/">Examples</a></li><li><a class="tocitem" href="../api/">API reference</a></li><li><a class="tocitem" href="../internals/">Internals</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>How it works</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>How it works</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/EventLoom.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/docs/src/how-it-works.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="How-it-works"><a class="docs-heading-anchor" href="#How-it-works">How it works</a><a id="How-it-works-1"></a><a class="docs-heading-anchor-permalink" href="#How-it-works" title="Permalink"></a></h1><p>This page is for readers who want to know how a discrete-event simulation engine works inside. It walks through a complete engine in about 100 lines, written by M. Douglas Williams to show the methods that EventLoom is built on. The engine is a simplified ancestor of EventLoom, not EventLoom&#39;s own code, and it doesn&#39;t use EventLoom.</p><p>The whole file is in the repository as <a href="https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Simple-Simulation.jl">examples/Simple-Simulation.jl</a>, and runs with <code>julia Simple-Simulation.jl</code>. The code below is run when this documentation is built, so the output shown is real.</p><h2 id="Events-and-the-future-event-list"><a class="docs-heading-anchor" href="#Events-and-the-future-event-list">Events and the future event list</a><a id="Events-and-the-future-event-list-1"></a><a class="docs-heading-anchor-permalink" href="#Events-and-the-future-event-list" title="Permalink"></a></h2><p>An event here is a time and a Julia task to run at that time. A task is a piece of code that can stop part way through and carry on later from where it stopped. Every process in the model has its own task.</p><pre><code class="language-julia hljs"># Simplified Simulation System
+
+using Printf
+using Random
+import Base.schedule
+
+&quot;Specify whether the simulation execution should be traced.&quot;
+const trace = false
+
+# Event Definition and Scheduling
+
+&quot;&quot;&quot;
+An event represents the application of procedure to its arguments at some
+(simulated) future time.
+&quot;&quot;&quot;
+struct Event
+    time::Float64
+    task::Task
+end
+
+isgreater(x::Event, y::Event) = x.time &gt; y.time</code></pre><p>The <em>future event list</em> holds the events that haven&#39;t happened yet. Here it is an array kept sorted with the latest event first, so the next event is at the end, where <code>pop!</code> takes it off quickly. <code>isgreater</code> is the order it is sorted in.</p><h2 id="The-simulation-and-scheduling"><a class="docs-heading-anchor" href="#The-simulation-and-scheduling">The simulation and scheduling</a><a id="The-simulation-and-scheduling-1"></a><a class="docs-heading-anchor-permalink" href="#The-simulation-and-scheduling" title="Permalink"></a></h2><p>A <code>Simulation</code> holds the state of a run: the clock, the event that is running, the future event list, and the <em>control task</em>, the task that runs the main loop. This engine has one simulation, in a constant.</p><pre><code class="language-julia hljs">&quot;&quot;&quot;
+A simulation represents the state of an execution. Specifically, it contains
+the current time, current event, future event list, and control task for the
+simulation.
+&quot;&quot;&quot;
+mutable struct Simulation
+    current_time::Float64
+    current_event::Union{Event, Nothing}
+    future_event_list::Array{Event, 1}
+    control_task::Task
+    Simulation() = new(0.0, nothing, [], current_task())
+end
+
+&quot;The current active simulation.&quot;
+const current_simulation = Simulation()
+current_time() = current_simulation.current_time
+current_event() = current_simulation.current_event
+control_task() = current_simulation.control_task</code></pre><p>To schedule an event, <code>event_schedule</code> finds where it belongs in the sorted list, with a binary search, and inserts it there. An event goes in front of any with the same time, so it is taken off after them: events at the same time happen in the order they were scheduled.</p><pre><code class="language-julia hljs">&quot;&quot;&quot;
+    event_schedule(ev::Event, ev_list::Array{Event, 1})
+
+Adds an event to the given event list. This routine keeps the event list in
+sorted (descending) order, so the next event is at the end.
+&quot;&quot;&quot;
+function event_schedule(ev::Event, ev_list::Array{Event, 1})
+    index = searchsortedfirst(ev_list, ev, lt=isgreater)
+    insert!(ev_list, index, ev)
+end
+
+&quot;&quot;&quot;
+    schedule(ev::Event)
+    schedule(sim::Simulation, ev::Event)
+
+Schedules the event on the future event list for the specified simulation,
+which defaults to the current simulation.
+&quot;&quot;&quot;
+schedule(ev::Event) = schedule(current_simulation, ev)
+function schedule(sim::Simulation, ev::Event)
+    event_schedule(ev, sim.future_event_list)
+end</code></pre><p>The <code>@schedule</code> macros give the same three forms of scheduling that EventLoom has: <code>@schedule now</code>, <code>@schedule at</code> a time, and <code>@schedule in</code> a delay from now.</p><pre><code class="language-julia hljs">macro schedule(sym::Symbol, expr)
+    @assert sym == :now
+    :( schedule(Event(current_time(), $(esc(expr)))) )
+end
+
+macro schedule(sym::Symbol, arg, expr)
+    @assert sym == :at || sym == :in
+    if sym == :at
+        return :( schedule(Event($(esc(arg)), $(esc(expr)))) )
+    end
+    if sym == :in
+        return :( schedule(Event(current_time() + $(esc(arg)), $(esc(expr)))) )
+    end
+end</code></pre><h2 id="Letting-time-pass-and-the-main-loop"><a class="docs-heading-anchor" href="#Letting-time-pass-and-the-main-loop">Letting time pass and the main loop</a><a id="Letting-time-pass-and-the-main-loop-1"></a><a class="docs-heading-anchor-permalink" href="#Letting-time-pass-and-the-main-loop" title="Permalink"></a></h2><p>These two functions are the heart of the engine. They pass control back and forth between the control task and the processes with <code>yieldto</code>, which stops the task that calls it and carries on another, from where that one stopped.</p><pre><code class="language-julia hljs"># Simulation control routines
+
+&quot;&quot;&quot;
+    work(delay::Real)
+
+Simulate the delay while work is being done.  Add an event to return to this task
+in the future to the event list.
+&quot;&quot;&quot;
+function work(delay::Real)
+    @schedule in delay current_task()
+    yieldto(current_simulation.control_task)
+end
+
+&quot;&quot;&quot;
+    start_simulation()
+
+This is the main simulation loop.
+&quot;&quot;&quot;
+function start_simulation()
+    while !isempty(current_simulation.future_event_list)
+        current_simulation.current_event = pop!(current_simulation.future_event_list)
+        current_simulation.current_time = current_simulation.current_event.time
+        if trace
+            @printf(&quot;%9.3f: %s\n&quot;, current_time(),
+                    current_simulation.current_event.task)
+        end
+        yieldto(current_simulation.current_event.task)
+        current_simulation.current_event = nothing
+    end
+end</code></pre><p>A process that calls <code>work(d)</code> schedules its own task to carry on <code>d</code> time units from now, and then switches to the control task. The process stops there, in the middle of its code, and keeps its local variables.</p><p>The main loop in <code>start_simulation</code> repeats three steps until the future event list is empty:</p><ol><li>Take off the next event.</li><li>Move the clock to its time.</li><li>Switch to its task.</li></ol><p>That task runs until it calls <code>work</code> again, or ends, and either way it switches back to the loop. The clock jumps from one event to the next; nothing happens in between.</p><h2 id="Processes"><a class="docs-heading-anchor" href="#Processes">Processes</a><a id="Processes-1"></a><a class="docs-heading-anchor-permalink" href="#Processes" title="Permalink"></a></h2><p><code>@process</code> defines a function that creates a process: calling it returns a new task for the body, which doesn&#39;t run until the main loop switches to it.</p><pre><code class="language-julia hljs"># Process
+
+&quot;&quot;&quot;
+    @process &lt;signature&gt; begin
+        &lt;body&gt;
+    end
+
+Defines a simulation process with the specified signature and implemented by the
+given body.
+&quot;&quot;&quot;
+macro process(sig, body)
+    quote
+        $(esc(sig)) =
+            @task begin
+                try
+                    $(esc(body))
+                finally
+                    yieldto(current_simulation.control_task)
+                end
+            end
+    end
+end</code></pre><p>The <code>finally</code> matters. When a task ends, Julia doesn&#39;t switch back to the task that switched to it with <code>yieldto</code>, so the main loop would wait forever. Switching to the control task at the end, even after an error, lets the loop carry on. EventLoom&#39;s <a href="../api/#EventLoom.@process"><code>@process</code></a> ends the same way.</p><h2 id="A-model-and-its-run"><a class="docs-heading-anchor" href="#A-model-and-its-run">A model and its run</a><a id="A-model-and-its-run-1"></a><a class="docs-heading-anchor-permalink" href="#A-model-and-its-run" title="Permalink"></a></h2><p>The model generates <code>n</code> customers, with exponentially distributed times between them, and each stays for a time that is uniformly distributed between 2 and 10:</p><pre><code class="language-julia hljs"># Random Distributions
+
+&quot;Returns a random float from a uniform distribution between a and b.&quot;
+function random_uniform(a::T, b::T)::T where T &lt;: AbstractFloat
+    a + rand(T) * (b - a)
+end
+
+&quot;Returns a random float from an exponential distribution with mean mu.&quot;
+function random_exponential(mu::T)::T where T &lt;: AbstractFloat
+    -mu * log(rand(T))
+end
+
+# Example simulation model
+
+&quot;Process to generate n customers arriving into the system.&quot;
+@process test_generator(n::Integer) begin
+    for i = 1:n
+        work(random_exponential(4.0))
+        @schedule now customer(i)
+    end
+end
+
+&quot;The ith customer into the system.&quot;
+@process customer(i::Integer) begin
+    println(&quot;$(current_time()): customer $i enters&quot;)
+    work(random_uniform(2.0, 10.0))
+    println(&quot;$(current_time()): customer $i leaves&quot;)
+end
+
+&quot;Run the simulation for n customers.&quot;
+function run_simulation(n::Integer)
+    @schedule at 0.0 test_generator(n)
+    start_simulation()
+end</code></pre><p>Running it for 10 customers prints each one entering and leaving, in time order:</p><pre><code class="language-julia hljs">Random.seed!(1)       # the same random numbers, and so the same output, each run
+run_simulation(10)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">13.107907640543969: customer 1 enters
+16.00701591107412: customer 2 enters
+17.252485737201145: customer 1 leaves
+25.195378137375844: customer 2 leaves
+27.21224960983767: customer 3 enters
+29.594099481433187: customer 3 leaves
+30.15099815563032: customer 4 enters
+34.69063860445647: customer 5 enters
+36.132068751459585: customer 6 enters
+36.773237650082386: customer 4 leaves
+38.25587905250002: customer 7 enters
+38.86848498209646: customer 5 leaves
+41.60689477554145: customer 8 enters
+43.924058613348976: customer 8 leaves
+44.69844152224443: customer 6 leaves
+47.317027795756516: customer 7 leaves
+49.08454787523762: customer 9 enters
+49.706287988756955: customer 10 enters
+53.94198267873452: customer 10 leaves
+54.25093167405251: customer 9 leaves</code></pre><p>The generator and the customers take turns on one thread: each runs until it calls <code>work</code>, and the main loop then switches to whichever task is due next.</p><h2 id="From-this-engine-to-EventLoom"><a class="docs-heading-anchor" href="#From-this-engine-to-EventLoom">From this engine to EventLoom</a><a id="From-this-engine-to-EventLoom-1"></a><a class="docs-heading-anchor-permalink" href="#From-this-engine-to-EventLoom" title="Permalink"></a></h2><p>EventLoom works the same way at heart: <a href="../api/#EventLoom.work"><code>work</code></a> schedules the process and switches to the control task, and <a href="../api/#EventLoom.start_simulation"><code>start_simulation</code></a> takes the next item off the future event list and switches to it. Here is what EventLoom does where this engine keeps things simple:</p><table><tr><th style="text-align: left">This engine</th><th style="text-align: left">EventLoom</th></tr><tr><td style="text-align: left">The future event list is an array kept in order, so adding an event takes time proportional to the number scheduled.</td><td style="text-align: left">It is a binary heap, which takes time proportional to the logarithm of that number. Each entry has an insertion number, so ties still run in the order they were scheduled (see <a href="../internals/#EventLoom.EventHeap"><code>EventLoom.EventHeap</code></a> and <a href="../internals/#EventLoom.Notice"><code>EventLoom.Notice</code></a>).</td></tr><tr><td style="text-align: left">Every event is a task.</td><td style="text-align: left">Only processes have a task. <a href="../manual/events/">Events</a> and <a href="../manual/activities/">activities</a> are functions that the main loop calls, which is much cheaper.</td></tr><tr><td style="text-align: left"><code>@schedule now</code> puts an event on the same list as the others.</td><td style="text-align: left">A separate now event list holds what is due at the current time, and <code>@schedule immediate</code> puts something at its front. <code>start_simulation(until = t)</code> can stop the run at a given time.</td></tr><tr><td style="text-align: left">A process is just a task.</td><td style="text-align: left">A <a href="../api/#EventLoom.Process"><code>Process</code></a> keeps its task with a state, such as <code>:working</code> or <code>:suspended</code>. That allows <a href="../api/#EventLoom.suspend"><code>suspend</code></a>, <a href="../api/#EventLoom.interrupt"><code>interrupt</code></a>, <a href="../api/#EventLoom.resume"><code>resume</code></a> and <a href="../api/#EventLoom.cancel"><code>cancel</code></a>, and stops a process that has ended from being scheduled again.</td></tr><tr><td style="text-align: left">A process can only let time pass.</td><td style="text-align: left">Processes can also wait for a <a href="../api/#EventLoom.Resource"><code>Resource</code></a> or <a href="../manual/messages/">a message</a>. <a href="../manual/statistics/">Statistics</a> are collected as the simulation runs.</td></tr><tr><td style="text-align: left">There is one simulation, in a global constant.</td><td style="text-align: left">Each <a href="../api/#EventLoom.@simulation"><code>@simulation</code></a> has its own state, and simulations can be nested.</td></tr><tr><td style="text-align: left">An error in a process is lost without a message, because its <code>finally</code> switches to the main loop before the error can be reported. The loop carries on.</td><td style="text-align: left">An error stops the run and is thrown as a <a href="../internals/#EventLoom.ProcessError"><code>EventLoom.ProcessError</code></a> that names the process.</td></tr></table></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../manual/running/">« Running a simulation</a><a class="docs-footer-nextpage" href="../examples/">Examples »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 17 December 2026 04:30">Thursday 17 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
