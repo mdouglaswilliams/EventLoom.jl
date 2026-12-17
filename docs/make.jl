@@ -32,6 +32,7 @@ makedocs(
             "Statistics and plotting" => "manual/statistics.md",
             "Running a simulation" => "manual/running.md",
         ],
+        "How it works" => "how-it-works.md",
         "Examples" => "examples.md",
         "API reference" => "api.md",
         "Internals" => "internals.md",

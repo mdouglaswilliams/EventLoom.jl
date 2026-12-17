@@ -67,6 +67,9 @@ scheduled, in time order, until nothing is left or the simulation is stopped.
   [statistics and plotting](manual/statistics.md), and
   [running a simulation](manual/running.md), including stopping, tracing and
   doing many runs.
+- **[How it works](how-it-works.md)** walks through a complete, simplified
+  discrete-event simulation engine in about 100 lines, for readers who want to
+  know what happens inside one, and compares it with EventLoom.
 - **[Examples](examples.md)** lists the complete models in the repository.
 - The **[API reference](api.md)** documents every exported name, and
   **[Internals](internals.md)** the parts that aren't exported.
