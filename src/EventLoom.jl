@@ -59,6 +59,9 @@ export start_simulation, stop_simulation, current_time, current_trace,
 # Process control (inside a process)
 export work, hold, suspend, interrupt, resume
 
+# Continuous simulation
+export @work_continuously, integration!
+
 # Process control (from inside or outside a process)
 export cancel
 

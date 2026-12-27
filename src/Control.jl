@@ -470,6 +470,19 @@ function _run!(sim::Simulation, until::Float64)
                 continue
             end
         end
+        # Once nothing is due now, integrate the processes working continuously
+        # up to the next event, or until; with nothing to wait for and none that
+        # can finish, the run ends
+        if !isnothing(sim.continuous) && isempty(sim.now_event_list) &&
+           !isempty((sim.continuous::ContinuousState).active)
+            t_end = min(_next_time(sim.future_event_list), until)
+            if t_end > sim.time
+                t_end == Inf && !_has_condition(sim.continuous::ContinuousState) &&
+                    break
+                _advance!(sim, t_end)
+                continue
+            end
+        end
         # Nothing is ever due at Inf, so the clock doesn't go there
         if isempty(sim.now_event_list)
             next = _next_time(sim.future_event_list)

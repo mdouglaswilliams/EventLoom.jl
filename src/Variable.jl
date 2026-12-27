@@ -118,9 +118,13 @@ Variable(value::T; continuous::Bool=false, kwargs...) where {T<:Real} =
     continuous ? Variable{Float64}(value; continuous=true, kwargs...) :
                  Variable{T}(value; kwargs...)
 
-# A first value of another type is converted, as later ones are
-Variable{T}(value::Real; kwargs...) where {T<:Real} =
-    Variable{T}(convert(T, value); kwargs...)
+# A first value of another type is converted, as later ones are; a continuous
+# variable of the wrong type is refused before the value is converted
+function Variable{T}(value::Real; continuous::Bool=false, data=:accumulate,
+                     kwargs...) where {T<:Real}
+    continuous && _check_continuous(T, data)
+    return Variable{T}(convert(T, value); continuous, data, kwargs...)
+end
 
 # Only the value, read without recording it: a variable refers to its simulation,
 # with everything scheduled there

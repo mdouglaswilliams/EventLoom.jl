@@ -175,6 +175,7 @@ end
     @testset "it is a Float64 with time-weighted data" begin
         errors = in_process() do
             [caught(() -> Variable{Int}(1; continuous = true)),
+             caught(() -> Variable{Int}(1.5; continuous = true)),
              caught(() -> Variable{Int}(; continuous = true)),
              caught(() -> Variable(1.0; continuous = true, data = :tally)),
              caught(() -> Variable(1.0; continuous = true, data = :none))]
@@ -204,5 +205,270 @@ end
         @test !EventLoom.iscontinuous(v)
         @test @inferred(Variable(1)) isa Variable{Int}
         @test EventLoom.Simulation().continuous === nothing
+    end
+end
+
+# Processes and events for "Working continuously"
+const CLOG = Any[]          # what processes and events record
+const CVARS = Dict{Symbol, Any}()   # variables, by name
+const CALLS = Ref(0)        # calls of derivative bodies
+
+@process cooling(k) begin
+    v = Variable(1.0; continuous = true)
+    @work_continuously until v[] <= 0.5 begin
+        v.dt = -k * v[]
+    end
+    push!(CLOG, (current_time(), v[]))
+end
+
+# Decays from 1 for ever, counting its derivative calls
+@process decaying(name) begin
+    v = Variable(1.0; continuous = true)
+    CVARS[name] = v
+    push!(CLOG, (name, current_time()))
+    @work_continuously begin
+        CALLS[] += 1
+        v.dt = -v[]
+    end
+end
+
+@event record(name) begin
+    push!(CLOG, (name, current_time(), CVARS[name][]))
+end
+
+# x' = y in one process and y' = -x in another; y stops at t = π
+@process position() begin
+    x = Variable(1.0; continuous = true)
+    CVARS[:x] = x
+    @work_continuously begin
+        x.dt = CVARS[:y][]
+    end
+end
+
+@process velocity() begin
+    y = Variable(0.0; continuous = true)
+    CVARS[:y] = y
+    @work_continuously until current_time() >= π begin
+        y.dt = -CVARS[:x][]
+    end
+    push!(CLOG, (:stopped, current_time(), y[]))
+end
+
+@process done_already() begin
+    v = Variable(1.0; continuous = true)
+    @work_continuously until v[] > 0 begin
+        CALLS[] += 1
+        v.dt = -v[]
+    end
+    push!(CLOG, current_time())
+end
+
+@process blows_up() begin
+    v = Variable(0.0; continuous = true)
+    @work_continuously until v[] > 100 begin
+        v.dt = 1 / (1 - current_time())
+    end
+end
+
+@process not_a_number() begin
+    v = Variable(0.0; continuous = true)
+    @work_continuously until v[] > 100 begin
+        v.dt = NaN
+    end
+end
+
+# Run a model, clearing what the processes record first
+function run_model(f)
+    empty!(CLOG)
+    empty!(CVARS)
+    CALLS[] = 0
+    return @simulation f()
+end
+
+@testset "Working continuously" begin
+    @testset "a process works until its condition holds" begin
+        run_model() do
+            integration!(max_step = 0.01)
+            @schedule at 0.0 cooling(1.0)
+            start_simulation()
+        end
+        @test length(CLOG) == 1
+        t, v = CLOG[1]
+        @test log(2) <= t <= log(2) + 0.01
+        @test v <= 0.5
+        @test v ≈ exp(-t) atol = 1e-6
+    end
+
+    @testset "values at event times follow the solution" begin
+        run_model() do
+            @schedule at 0.0 decaying(:a)
+            for t in (1.0, 2.5, 4.0)
+                @schedule at t record(:a)
+            end
+            start_simulation()
+        end
+        records = CLOG[2:end]
+        @test [r[2] for r in records] == [1.0, 2.5, 4.0]
+        for (_, t, v) in records
+            @test v ≈ exp(-t) atol = 1e-6
+        end
+    end
+
+    @testset "fixed steps land on the end" begin
+        v = run_model() do
+            integration!(step = 0.1)
+            @schedule at 0.0 decaying(:a)
+            start_simulation(until = 1.0)
+            CVARS[:a][]
+        end
+        @test CALLS[] == 60
+        @test v ≈ exp(-1) atol = 1e-6
+    end
+
+    @testset "max_step limits adaptive steps" begin
+        run_model() do
+            integration!(max_step = 0.05)
+            @schedule at 0.0 decaying(:a)
+            start_simulation(until = 1.0)
+        end
+        @test CALLS[] >= 120
+    end
+
+    @testset "processes can read each other's variables" begin
+        run_model() do
+            integration!(max_step = 0.01)
+            @schedule at 0.0 position()
+            @schedule at 0.0 velocity()
+            @schedule at π record(:x)
+            @schedule at 4.0 record(:y)
+            @schedule at 4.0 record(:x)
+            start_simulation(until = 4.0)
+        end
+        tagged(tag) = filter(r -> r[1] === tag, CLOG)
+        (_, tx, x_at_pi), (_, _, x_at_4) = tagged(:x)
+        @test tx == Float64(π)
+        @test x_at_pi ≈ -1 atol = 1e-5
+        (_, ts, ys), = tagged(:stopped)
+        @test π <= ts <= π + 0.01
+        # Once stopped, y keeps its last value, and x changes at that rate
+        @test tagged(:y) == [(:y, 4.0, ys)]
+        @test x_at_4 ≈ cos(ts) + ys * (4.0 - ts) atol = 1e-5
+    end
+
+    @testset "a process started later starts integrating then" begin
+        run_model() do
+            @schedule at 0.0 decaying(:a)
+            @schedule at 2.0 decaying(:b)
+            @schedule at 3.0 record(:a)
+            @schedule at 3.0 record(:b)
+            start_simulation(until = 3.0)
+        end
+        @test (:b, 2.0) in CLOG
+        @test CLOG[end - 1][3] ≈ exp(-3) atol = 1e-6
+        @test CLOG[end][3] ≈ exp(-1) atol = 1e-6
+    end
+
+    @testset "a condition already true returns at once" begin
+        run_model() do
+            @schedule at 0.0 done_already()
+            start_simulation()
+        end
+        @test CLOG == [0.0]
+        @test CALLS[] == 0
+    end
+
+    @testset "with no condition and no events the run ends" begin
+        t, waiting, process = run_model() do
+            @schedule at 1.0 decaying(:a)
+            start_simulation()
+            current_time(), waiting_processes(), CVARS[:a].owner
+        end
+        @test t == 1.0
+        @test waiting == [process]
+        @test process.state === :working
+        @test CALLS[] == 0
+    end
+
+    @testset "ended processes are forgotten" begin
+        owned = run_model() do
+            for t in 0.0:2.0
+                @schedule at t cooling(2.0)
+            end
+            start_simulation()
+            EventLoom.current_simulation().continuous.owned
+        end
+        @test length(CLOG) == 3
+        @test isempty(owned)
+    end
+
+    @testset "statistics count the value over each step" begin
+        m = run_model() do
+            integration!(max_step = 0.001)
+            @schedule at 0.0 decaying(:a)
+            start_simulation(until = 5.0)
+            EventLoom.mean(CVARS[:a].stats)
+        end
+        @test m ≈ (1 - exp(-5)) / 5 atol = 1e-2
+    end
+
+    @testset "integration! checks its settings" begin
+        @simulation begin
+            @test_throws ArgumentError integration!(step = 0)
+            @test_throws ArgumentError integration!(max_step = -1.0)
+            @test_throws ArgumentError integration!(initial_step = 0.0)
+            @test_throws ArgumentError integration!(abstol = -1)
+            @test_throws ArgumentError integration!(reltol = -1e-3)
+            integration!(step = 0.5, max_step = 2.0, abstol = 1e-8, reltol = 1e-4,
+                         initial_step = 0.25)
+            cs = EventLoom.current_simulation().continuous
+            @test (cs.step, cs.max_step, cs.w.abstol, cs.w.reltol, cs.h) ==
+                  (0.5, 2.0, 1e-8, 1e-4, 0.25)
+        end
+    end
+
+    @testset "bad forms of @work_continuously" begin
+        @test_throws ArgumentError @macroexpand @work_continuously unless x begin end
+        @test_throws ArgumentError @macroexpand @work_continuously until x
+        @test_throws ArgumentError @macroexpand @work_continuously
+        @test_throws ArgumentError @macroexpand @work_continuously x = 1
+    end
+
+    @testset "it works only in a process" begin
+        @test_throws "within a process" @simulation @work_continuously begin end
+    end
+
+    @testset "a failed integration stops the run" begin
+        for (process, message) in ((blows_up, "step size fell below"),
+                                   (not_a_number, "not finite"))
+            err = caught() do
+                run_model() do
+                    @schedule at 0.0 process()
+                    start_simulation()
+                end
+            end
+            @test err isa TaskFailedException
+            @test occursin(message, sprint(showerror, err))
+            @test occursin("continuous integration failed at time", sprint(showerror, err))
+        end
+    end
+
+    @testset "dt can't be set for a variable outside the state vector" begin
+        errors = in_process() do
+            v = Variable(1.0; continuous = true)
+            other = Variable(1.0; continuous = true)
+            cs = EventLoom.current_simulation().continuous
+            cs.evaluating = true
+            setfield!(v, :index, 1)
+            beyond = caught(() -> v.dt = 1.0)
+            push!(cs.vars, other)
+            push!(cs.dydt, 0.0)
+            wrong = caught(() -> v.dt = 1.0)
+            cs.evaluating = false
+            empty!(cs.vars), empty!(cs.dydt)
+            setfield!(v, :index, 0)
+            [beyond, wrong]
+        end
+        @test all(e -> e isa ArgumentError && occursin("@work_continuously", e.msg),
+                  errors)
     end
 end

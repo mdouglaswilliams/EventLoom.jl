@@ -102,9 +102,273 @@ function _set_derivative!(var::Variable, value)
     sim = current_simulation()
     cs = isnothing(sim) ? nothing : sim.continuous
     index = getfield(var, :index)
-    if isnothing(cs) || !(cs::ContinuousState).evaluating || index == 0
+    # The variable must be in this simulation's state vector, not another's
+    if isnothing(cs) || !(cs::ContinuousState).evaluating || index == 0 ||
+       index > length(cs.vars) || cs.vars[index] !== var
         throw(ArgumentError("dt can only be set in the body of @work_continuously"))
     end
     (cs::ContinuousState).dydt[index] = Float64(value)
     return nothing
 end
+
+# Working continuously
+
+"""
+    @work_continuously until condition begin
+        body
+    end
+    @work_continuously begin
+        body
+    end
+
+Let the current process work continuously: its continuous variables change by the
+differential equations whose derivatives `body` sets, with `v.dt = x`, while other events
+and processes run. The process continues once `condition`, any `Bool` expression, holds;
+if it already does, at once. Without a condition, it works for ever, and a run with
+nothing else to do ends. Call it from a process only.
+
+The integrator calls `body` many times, at trial times and values, so it should only
+compute derivatives: it shouldn't schedule anything, wait or set variables. It can read
+any variable with `v[]`, including those of other processes, and `current_time()`. A
+variable whose derivative `body` doesn't set has derivative 0. The process's state is
+`:working`.
+
+The integration's step sizes and tolerances are set with [`integration!`](@ref).
+
+# Example
+```julia
+@process ingot() begin
+    temp = Variable(60.0; continuous = true)
+    @work_continuously until temp[] >= 2200.0 begin
+        temp.dt = (2500.0 - temp[]) * 0.07
+    end
+end
+```
+"""
+macro work_continuously(args...)
+    if length(args) == 1
+        condition, body = nothing, args[1]
+    elseif length(args) == 3 && args[1] === :until
+        condition, body = args[2], args[3]
+    else
+        throw(ArgumentError("expected @work_continuously until condition begin ... " *
+                            "end, or @work_continuously begin ... end"))
+    end
+    Meta.isexpr(body, :block) ||
+        throw(ArgumentError("the body of @work_continuously is a begin ... end block"))
+    derivative = :(() -> ($(esc(body)); nothing))
+    test = isnothing(condition) ? nothing : :(() -> $(esc(condition)))
+    return :(_work_continuously($derivative, $test))
+end
+
+"""
+    _work_continuously(derivative, condition)
+
+Work continuously in the current process until `condition()` holds (see
+[`@work_continuously`](@ref)), with `derivative()` setting the derivatives.
+"""
+function _work_continuously(derivative::Function, condition::Union{Nothing, Function})
+    process = _own_process("@work_continuously")
+    !isnothing(condition) && condition() && return nothing
+    push!(_continuous(_sim()).active, Integration(process, derivative, condition))
+    process_state!(process, :working)
+    _pause!(process)
+    return nothing
+end
+
+"""
+    integration!(; step = nothing, max_step = Inf, abstol = 1e-6, reltol = 0.0,
+                 initial_step = 1e-6)
+
+Set how the current simulation integrates its continuous variables (see
+[`@work_continuously`](@ref)). With `step` a number, every step has that size, except
+where it is shortened to land on the time of an event. Otherwise steps are adaptive: the
+error of each variable in a step is kept within `abstol + reltol * |v|`, steps are at most
+`max_step`, and the first is `initial_step`. Call it in the body of
+[`@simulation`](@ref), before the run.
+
+`step`, `max_step` and `initial_step` must be positive, and the tolerances not negative,
+or it throws an `ArgumentError`.
+
+# Example
+```julia
+@simulation begin
+    integration!(max_step = 1/60)
+    @schedule at 0.0 generator()
+    start_simulation(until = 1000.0)
+end
+```
+"""
+function integration!(; step::Union{Nothing, Real} = nothing, max_step::Real = Inf,
+                      abstol::Real = 1e-6, reltol::Real = 0.0, initial_step::Real = 1e-6)
+    isnothing(step) || step > 0 ||
+        throw(ArgumentError("step must be positive, not $step"))
+    max_step > 0 || throw(ArgumentError("max_step must be positive, not $max_step"))
+    initial_step > 0 ||
+        throw(ArgumentError("initial_step must be positive, not $initial_step"))
+    abstol >= 0 || throw(ArgumentError("abstol can't be negative: $abstol"))
+    reltol >= 0 || throw(ArgumentError("reltol can't be negative: $reltol"))
+    cs = _continuous(_sim())
+    cs.step = isnothing(step) ? nothing : Float64(step)
+    cs.max_step = Float64(max_step)
+    cs.w.abstol = Float64(abstol)
+    cs.w.reltol = Float64(reltol)
+    cs.h = Float64(initial_step)
+    return nothing
+end
+
+# Integrating between events
+
+"The shortest adaptive step: a step that would be shorter is an error."
+const MIN_STEP = 1e-12
+
+"""
+    _rebuild!(cs::ContinuousState)
+
+Make the state vector of the variables of the processes in `cs.active`, in the order they
+started, from the variables' current values, and give each variable its index.
+"""
+function _rebuild!(cs::ContinuousState)
+    (; vars, y, dydt, w) = cs
+    empty!(vars)
+    for integration in cs.active
+        owned = get(cs.owned, integration.process, nothing)
+        isnothing(owned) || append!(vars, owned)
+    end
+    n = length(vars)
+    resize!(y, n)
+    resize!(dydt, n)
+    resize!(w, n)
+    for i in 1:n
+        setfield!(vars[i], :index, i)
+        y[i] = getfield(vars[i], :value)
+    end
+    return nothing
+end
+
+"""
+    Derivatives(sim, cs)
+
+The function `f!(dydt, t, y)` that the integrator calls: it puts the trial time and
+values in `sim.time` and the variables, without recording them, and calls the body of
+each active process to set the derivatives.
+"""
+struct Derivatives
+    sim::Simulation
+    cs::ContinuousState
+end
+
+function (d::Derivatives)(dydt::Vector{Float64}, t::Float64, y::Vector{Float64})
+    cs = d.cs
+    _put!(cs.vars, y)
+    d.sim.time = t
+    fill!(cs.dydt, 0.0)
+    cs.evaluating = true
+    try
+        for integration in cs.active
+            integration.derivative()
+        end
+    finally
+        cs.evaluating = false
+    end
+    copyto!(dydt, cs.dydt)
+    return nothing
+end
+
+"Put the values `y` in the variables `vars`, without recording them."
+function _put!(vars::Vector{Variable{Float64}}, y::Vector{Float64})
+    for i in eachindex(vars)
+        setfield!(vars[i], :value, y[i])
+    end
+    return nothing
+end
+
+@noinline _integration_failed(t::Float64, problem::String) =
+    error("continuous integration failed at time $t: $problem")
+
+"""
+    _advance!(sim::Simulation, t_end::Float64)
+
+Integrate the continuous variables of `sim` from its time toward `t_end`, landing on
+`t_end`. After each step, each variable's value is recorded, and the conditions of the
+processes working continuously are checked; if any holds, those processes are scheduled
+now, and it returns at the end of that step.
+"""
+function _advance!(sim::Simulation, t_end::Float64)
+    cs = sim.continuous::ContinuousState
+    _rebuild!(cs)
+    (; vars, y, w) = cs
+    f! = Derivatives(sim, cs)
+    t = sim.time
+    while t < t_end
+        fixed = cs.step
+        h = isnothing(fixed) ? min(cs.h, cs.max_step) : fixed
+        # The last step lands on t_end, also when rounding leaves it a little short
+        last = t_end - t <= h * (1 + 1e-9)
+        last && (h = t_end - t)
+        ratio = rkf45_step!(f!, w, t, y, h)
+        _put!(vars, y)              # the accepted values and time again
+        sim.time = t
+        if isnothing(fixed)
+            isfinite(ratio) ||
+                _integration_failed(t, "a derivative is not finite, or the error " *
+                                       "can't be within a tolerance of 0")
+            next = next_step(h, ratio)
+            if ratio > 1
+                next < MIN_STEP &&
+                    _integration_failed(t, "the step size fell below $MIN_STEP")
+                cs.h = next
+                continue
+            end
+            # A step shortened to land on t_end says little about the next one
+            cs.h = last ? max(cs.h, next) : next
+        end
+        all(isfinite, w.ynew) || _integration_failed(t, "a value is not finite")
+        t = last ? t_end : t + h
+        sim.time = t
+        for i in eachindex(vars)
+            vars[i].value = w.ynew[i]       # recorded: the old value lasted the step
+        end
+        copyto!(y, w.ynew)
+        _wake_finished!(sim, cs) && return nothing
+    end
+    return nothing
+end
+
+"""
+    _wake_finished!(sim::Simulation, cs::ContinuousState) -> Bool
+
+Take the processes whose conditions hold out of `cs.active`, and schedule them now, in
+the order they started working continuously. Return whether there were any.
+"""
+function _wake_finished!(sim::Simulation, cs::ContinuousState)
+    active = cs.active
+    finished = nothing          # allocated only when a process finishes
+    i = 1
+    while i <= length(active)
+        integration = active[i]
+        if _finished(integration)
+            deleteat!(active, i)
+            isnothing(finished) && (finished = Integration[])
+            push!(finished, integration)
+        else
+            i += 1
+        end
+    end
+    isnothing(finished) && return false
+    for integration in finished
+        owned = get(cs.owned, integration.process, nothing)
+        isnothing(owned) || foreach(v -> setfield!(v, :index, 0), owned)
+    end
+    for integration in finished
+        schedule_now(sim, integration.process.notice)
+    end
+    return true
+end
+
+_finished(integration::Integration) =
+    !isnothing(integration.condition) && integration.condition()::Bool
+
+"Return whether any process working continuously in `cs` has a condition."
+_has_condition(cs::ContinuousState) =
+    any(integration -> !isnothing(integration.condition), cs.active)

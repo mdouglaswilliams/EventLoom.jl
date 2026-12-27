@@ -183,6 +183,9 @@ function _process_ended!()
     process = sim.process
     _leave_system!()
     delete!(sim.processes, process)
+    # Forget its continuous variables, so a long run doesn't keep them all
+    isnothing(sim.continuous) ||
+        delete!((sim.continuous::ContinuousState).owned, process)
     process_state!(process, :terminated)
     _refuse_queued!(process)
     return nothing
