@@ -92,6 +92,7 @@ Run these from the repository's root folder:
 | Tests | `julia --project=. -e 'using Pkg; Pkg.test()'` |
 | Documentation, which needs Julia 1.11 or later | `julia --project=docs -e 'using Pkg; Pkg.instantiate()'`, then `julia --project=docs docs/make.jl` |
 | Benchmark of the run loop | `julia --project=. benchmark/event_list.jl` |
+| Benchmark of a whole model, the two-teller bank | `julia --project=. benchmark/bank_model.jl` |
 
 CI runs the tests and the examples, and builds the documentation, for every pull
 request. To pick up changes to the source without restarting Julia, load
