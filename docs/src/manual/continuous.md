@@ -15,7 +15,7 @@ degrees:
 ```@example continuous
 using EventLoom
 
-@process coffee(; max_step = Inf) begin
+@process coffee() begin
     temp = Variable(90.0; continuous = true)
     @work_continuously until temp[] <= 40.0 begin
         temp.dt = -0.1 * (temp[] - 20.0)
@@ -78,10 +78,10 @@ Without a condition, the process works continuously for ever:
 end
 ```
 
-When no events are left and no process working continuously has a condition,
-the run ends. It also stops at the `until` time of [`start_simulation`](@ref),
-if there is one. But a condition that never becomes true keeps the run going,
-with no events left and no `until`.
+With no events left, no condition to wait for and no `until` time, the run ends.
+With `until` (see [`start_simulation`](@ref)), integration carries on to that
+time. A condition that never becomes true keeps a run with no `until` going for
+ever.
 
 ## The body and the condition
 
