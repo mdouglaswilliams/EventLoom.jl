@@ -344,8 +344,9 @@ may be inefficient.
 
 ## Where EventLoom fits
 
-EventLoom is a discrete-event simulation engine, and its macros form a small
-domain-specific language embedded in Julia. The terms above map onto it like this:
+EventLoom is a discrete-event and continuous (hybrid) simulation engine, and its
+macros form a small domain-specific language embedded in Julia. The terms above
+map onto it like this:
 
 | Concept | In EventLoom |
 |:--------|:-------------|

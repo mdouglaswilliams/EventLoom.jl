@@ -10,12 +10,12 @@
 [![Julia 1.10+](https://img.shields.io/badge/julia-1.10%2B-9558B2.svg)](https://julialang.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.md)
 
-EventLoom is a Julia package for discrete-event simulation. You build a model
-from **events**, which happen at an instant, **activities**, which take time, and
-**processes**, which run over time and are written as ordinary sequential code.
-Processes can share **resources**, such as tellers in a bank, and send each other
-messages. EventLoom collects statistics, such as queue lengths and waiting times,
-as the simulation runs.
+EventLoom is a Julia package for discrete-event and continuous (hybrid)
+simulation. You build a model from **events**, which happen at an instant,
+**activities**, which take time, and **processes**, which run over time and are
+written as ordinary sequential code. Processes can share **resources**, such as
+tellers in a bank, and send each other messages. EventLoom collects statistics,
+such as queue lengths and waiting times, as the simulation runs.
 
 EventLoom is in early development, and the API may change.
 

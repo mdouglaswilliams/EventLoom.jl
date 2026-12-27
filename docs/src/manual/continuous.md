@@ -83,6 +83,14 @@ With `until` (see [`start_simulation`](@ref)), integration carries on to that
 time. A condition that never becomes true keeps a run with no `until` going for
 ever.
 
+Only the condition of `@work_continuously` is watched while variables are
+integrated. `@when` conditions aren't. A [waiting
+activity](activities.md#Waiting-for-a-condition)'s condition is checked only at
+discrete events, and the guards of [`@select`](@ref) only once, when the process
+reaches it (see [Choosing between messages](messages.md#Choosing-between-messages)).
+So a process that must react when a continuous variable crosses a level should
+use `@work_continuously until` with that condition.
+
 ## The body and the condition
 
 The integrator calls the body and the condition many times, at trial times and
@@ -90,11 +98,15 @@ values. So the body should only compute derivatives, and the condition should
 only test. Neither should schedule anything, wait or set variables. EventLoom
 doesn't check this. Both can read variables and [`current_time`](@ref).
 
-If either throws an exception, the process fails as if the exception were thrown
-in `@work_continuously`. Its `finally` blocks run,
+If either throws an exception, the process fails. Its `finally` blocks run,
 [`@with_resource`](@ref) gives back its units, and the run stops with a
-[`EventLoom.ProcessError`](@ref EventLoom.ProcessError) that holds the
-exception. [`stop_simulation`](@ref) in either one stops the run.
+[`EventLoom.ProcessError`](@ref EventLoom.ProcessError) that holds the original
+exception. A `try` around `@work_continuously` doesn't catch that exception
+itself, but an internal wrapper whose `exception` field is the original.
+
+[`stop_simulation`](@ref) in either one stops the run. But if the condition
+calls it when the process itself checks it, before the first step or on resume,
+it ends the process, as anywhere in a process body, rather than pausing the run.
 
 The run also stops with an error if the integration fails: a value or derivative
 isn't finite, or the error can't be kept within the tolerances.
