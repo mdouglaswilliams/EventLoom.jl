@@ -2,7 +2,8 @@
 
 *Events and processes woven together*
 
-[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/EventLoom.jl/dev/)
+[![Docs: stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://mdouglaswilliams.github.io/EventLoom.jl/stable/)
+[![Docs: dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/EventLoom.jl/dev/)
 [![CI](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/CI.yml)
 [![Coverage](https://codecov.io/gh/mdouglaswilliams/EventLoom.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/mdouglaswilliams/EventLoom.jl)
 [![Documentation](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/Documentation.yml/badge.svg)](https://github.com/mdouglaswilliams/EventLoom.jl/actions/workflows/Documentation.yml)
@@ -16,17 +17,19 @@ Processes can share **resources**, such as tellers in a bank, and send each othe
 messages. EventLoom collects statistics, such as queue lengths and waiting times,
 as the simulation runs.
 
-EventLoom is in early development. The API may change, and the package isn't in
-the Julia General registry yet.
+EventLoom is in early development, and the API may change.
 
 ## Installation
 
-EventLoom needs Julia 1.10 or later. Install it from GitHub in the package REPL,
-which you open by typing `]`:
+EventLoom needs Julia 1.10 or later. It is in the Julia General registry, so
+install it in the package REPL, which you open by typing `]`:
 
 ```
-pkg> add https://github.com/mdouglaswilliams/EventLoom.jl
+pkg> add EventLoom
 ```
+
+To try the latest changes, which haven't been released yet, use
+`pkg> add EventLoom#main` instead.
 
 ## Quick start
 
@@ -65,21 +68,21 @@ Mean wait: 1.5
 
 ## Documentation
 
-The [documentation](https://mdouglaswilliams.github.io/EventLoom.jl/dev/) has much more:
+The [documentation](https://mdouglaswilliams.github.io/EventLoom.jl/stable/) has much more:
 
-- [Background](https://mdouglaswilliams.github.io/EventLoom.jl/dev/background/) introduces simulation, works through a small bank
+- [Background](https://mdouglaswilliams.github.io/EventLoom.jl/stable/background/) introduces simulation, works through a small bank
   by hand and then in EventLoom, and explains why EventLoom is written in Julia.
 - The manual covers each part of a model:
-  [events](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/events/),
-  [activities](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/activities/),
-  [processes](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/processes/),
-  [messages](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/messages/),
-  [resources](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/resources/),
-  [statistics and plotting](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/statistics/), and
-  [running a simulation](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/running/), many times if you need to.
-- [Examples](https://mdouglaswilliams.github.io/EventLoom.jl/dev/examples/) describes the complete models in
+  [events](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/events/),
+  [activities](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/activities/),
+  [processes](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/processes/),
+  [messages](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/messages/),
+  [resources](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/resources/),
+  [statistics and plotting](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/statistics/), and
+  [running a simulation](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/running/), many times if you need to.
+- [Examples](https://mdouglaswilliams.github.io/EventLoom.jl/stable/examples/) describes the complete models in
   [examples/](examples/), and how to run them.
-- The [API reference](https://mdouglaswilliams.github.io/EventLoom.jl/dev/api/) lists every exported name.
+- The [API reference](https://mdouglaswilliams.github.io/EventLoom.jl/stable/api/) lists every exported name.
 
 [CHANGELOG.md](CHANGELOG.md) lists what changed in each release.
 
