@@ -3923,3 +3923,5 @@ using Plots
         end
     end
 end
+
+include("continuous.jl")

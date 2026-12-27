@@ -103,6 +103,10 @@ include("Activity.jl")
 include("Process.jl")
 include("EventList.jl")
 
+# Numerical integration, which knows nothing about the simulation
+
+include("Integrator.jl")
+
 # Include the simulation framework
 
 include("Simulation.jl")
