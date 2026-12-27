@@ -134,12 +134,13 @@ Some things to keep in mind:
 - A condition can be checked many times, so it should only look at the model,
   not change it. It can use the activity's arguments, but not variables set in
   `@start`.
-- Conditions are checked only at times when something else happens. To start an
-  activity at a given time, use `@schedule at`.
+- Conditions are checked only at times when something else happens, or, while a
+  process [works continuously](continuous.md), at the time a condition becomes
+  true. To start an activity at a given time, use `@schedule at`.
 - An activity whose condition is true can start before one that has waited
   longer, if that one's condition is false.
-- If only waiting activities are left, the run ends.
-  [`waiting_activities`](@ref)`()` returns them.
+- If only waiting activities are left, the run ends, unless a process is
+  working continuously. [`waiting_activities`](@ref)`()` returns them.
 - With many activities waiting, checking them all takes time.
 
 ## Statistics

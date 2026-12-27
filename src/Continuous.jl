@@ -419,12 +419,19 @@ function _restore!(sim::Simulation, cs::ContinuousState, t::Float64, y::Vector{F
     return nothing
 end
 
-"Return whether any condition holds at the trial time `t` and values `y`."
+"""
+Return whether any condition holds at the trial time `t` and values `y`: of a process
+working continuously, or the `@when` condition of a waiting activity.
+"""
 function _holds_at!(sim::Simulation, cs::ContinuousState, t::Float64,
                     y::Vector{Float64})
     _try!(sim, cs, t, y)
-    return any(_finished, cs.active)
+    return any(_finished, cs.active) || _activity_ready(sim)
 end
+
+"Return whether the `@when` condition of any waiting activity of `sim` is true."
+_activity_ready(sim::Simulation) =
+    !isempty(sim.waiting_activities) && any(_can_start, sim.waiting_activities)
 
 @noinline _integration_failed(t::Float64, problem::String) =
     error("continuous integration failed at time $t: $problem")
@@ -434,9 +441,10 @@ end
 
 Integrate the continuous variables of `sim` from its time toward `t_end`, landing on
 `t_end`. After each step, each variable's value is recorded. If a condition of a process
-working continuously holds at the end of a step, the step is redone to the time the
-first one becomes true (see `_crossing`); the processes whose conditions hold then are
-scheduled now, and it returns. If any holds before the first step, they are scheduled
+working continuously, or the `@when` condition of a waiting activity, holds at the end of
+a step, the step is redone to the time the first one becomes true (see `_crossing`); the
+processes whose conditions hold then are scheduled now, and it returns, so that the main
+loop starts an activity whose condition holds. If any holds before the first step, they are scheduled
 now at once.
 
 If the derivative body or condition of a process throws, the variables and time go back
@@ -507,6 +515,8 @@ function _advance!(sim::Simulation, t_end::Float64)
             # If none holds on the redone step, the next step catches it
             if crossed
                 _wake_finished!(sim, cs) && return nothing
+                # The main loop starts the activity
+                _activity_ready(sim) && return nothing
                 limit = step_end - t
             end
         end
