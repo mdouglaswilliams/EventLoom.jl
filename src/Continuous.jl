@@ -123,12 +123,14 @@ end
 
 Let the current process work continuously: its continuous variables change by the
 differential equations whose derivatives `body` sets, with `v.dt = x`, while other events
-and processes run. The process continues once `condition`, any `Bool` expression, holds;
-if it already does, at once. Without a condition, it works for ever, and a run with
-nothing else to do ends. Call it from a process only.
+and processes run. The process continues once `condition`, any `Bool` expression, holds,
+at the time it becomes true, found to within about 1e-10 of a step; if it already holds,
+at once. The condition always holds when the process continues. Without a condition, it
+works for ever, and a run with nothing else to do ends. Call it from a process only.
 
-The integrator calls `body` many times, at trial times and values, so it should only
-compute derivatives: it shouldn't schedule anything, wait or set variables. It can read
+The integrator calls `body` and `condition` many times, at trial times and values, so
+`body` should only compute derivatives and `condition` only test: they shouldn't
+schedule anything, wait or set variables. It can read
 any variable with `v[]`, including those of other processes, and `current_time()`. A
 variable whose derivative `body` doesn't set has derivative 0. The process's state is
 `:working`.
@@ -181,10 +183,11 @@ end
                  initial_step = 1e-6)
 
 Set how the current simulation integrates its continuous variables (see
-[`@work_continuously`](@ref)). With `step` a number, every step has that size, except
-where it is shortened to land on the time of an event. Otherwise steps are adaptive: the
-error of each variable in a step is kept within `abstol + reltol * |v|`, steps are at most
-`max_step`, and the first is `initial_step`. Call it in the body of
+[`@work_continuously`](@ref)). With `step` a number, every step has that size, or
+`max_step` if that is shorter, except where it is shortened to land on the time of an
+event or of a condition becoming true. Otherwise steps are adaptive: the error of each
+variable in a step is kept within `abstol + reltol * |v|`, steps are at most `max_step`,
+and the first is `initial_step`. Call it in the body of
 [`@simulation`](@ref), before the run.
 
 `step`, `max_step` and `initial_step` must be positive, and the tolerances not negative,
@@ -221,6 +224,9 @@ end
 
 "The shortest adaptive step: a step that would be shorter is an error."
 const MIN_STEP = 1e-12
+
+"The shortest step at time `t`: one that moves the clock."
+_min_step(t::Float64) = max(MIN_STEP, 4eps(t))
 
 """
     _rebuild!(cs::ContinuousState)
@@ -260,8 +266,7 @@ end
 
 function (d::Derivatives)(dydt::Vector{Float64}, t::Float64, y::Vector{Float64})
     cs = d.cs
-    _put!(cs.vars, y)
-    d.sim.time = t
+    _try!(d.sim, cs, t, y)
     fill!(cs.dydt, 0.0)
     cs.evaluating = true
     try
@@ -283,6 +288,20 @@ function _put!(vars::Vector{Variable{Float64}}, y::Vector{Float64})
     return nothing
 end
 
+"Put the trial time `t` and values `y` in `sim`, without recording them."
+function _try!(sim::Simulation, cs::ContinuousState, t::Float64, y::Vector{Float64})
+    _put!(cs.vars, y)
+    sim.time = t
+    return nothing
+end
+
+"Return whether any condition holds at the trial time `t` and values `y`."
+function _holds_at!(sim::Simulation, cs::ContinuousState, t::Float64,
+                    y::Vector{Float64})
+    _try!(sim, cs, t, y)
+    return any(_finished, cs.active)
+end
+
 @noinline _integration_failed(t::Float64, problem::String) =
     error("continuous integration failed at time $t: $problem")
 
@@ -290,33 +309,36 @@ end
     _advance!(sim::Simulation, t_end::Float64)
 
 Integrate the continuous variables of `sim` from its time toward `t_end`, landing on
-`t_end`. After each step, each variable's value is recorded, and the conditions of the
-processes working continuously are checked; if any holds, those processes are scheduled
-now, and it returns at the end of that step.
+`t_end`. After each step, each variable's value is recorded. If a condition of a process
+working continuously holds at the end of a step, the step is redone to the time the
+first one becomes true (see `_crossing`); the processes whose conditions hold then are
+scheduled now, and it returns. If any holds before the first step, they are scheduled
+now at once.
 """
 function _advance!(sim::Simulation, t_end::Float64)
     cs = sim.continuous::ContinuousState
     _rebuild!(cs)
+    _wake_finished!(sim, cs) && return nothing  # an event may have made one hold
     (; vars, y, w) = cs
     f! = Derivatives(sim, cs)
     t = sim.time
+    floor = 0.0         # the shortest step, just after a crossing not yet caught
     while t < t_end
         fixed = cs.step
-        h = isnothing(fixed) ? min(cs.h, cs.max_step) : fixed
+        h = max(min(isnothing(fixed) ? cs.h : fixed, cs.max_step), floor)
         # The last step lands on t_end, also when rounding leaves it a little short
         last = t_end - t <= h * (1 + 1e-9)
         last && (h = t_end - t)
         ratio = rkf45_step!(f!, w, t, y, h)
-        _put!(vars, y)              # the accepted values and time again
-        sim.time = t
+        _try!(sim, cs, t, y)        # the accepted values and time again
         if isnothing(fixed)
             isfinite(ratio) ||
                 _integration_failed(t, "a derivative is not finite, or the error " *
                                        "can't be within a tolerance of 0")
             next = next_step(h, ratio)
-            if ratio > 1
-                next < MIN_STEP &&
-                    _integration_failed(t, "the step size fell below $MIN_STEP")
+            if ratio > 1 && h > floor   # a step at the floor is accepted
+                next < _min_step(t) &&
+                    _integration_failed(t, "the step size fell below $(_min_step(t))")
                 cs.h = next
                 continue
             end
@@ -324,15 +346,56 @@ function _advance!(sim::Simulation, t_end::Float64)
             cs.h = last ? max(cs.h, next) : next
         end
         all(isfinite, w.ynew) || _integration_failed(t, "a value is not finite")
-        t = last ? t_end : t + h
+        t1 = last ? t_end : t + h
+        floor = 0.0
+        crossed = _holds_at!(sim, cs, t1, w.ynew)
+        if crossed
+            t1, floor = _crossing(sim, cs, f!, t, t1)
+            # Redo the step to the crossing, accepted whatever its error
+            rkf45_step!(f!, w, t, y, t1 - t)
+            all(isfinite, w.ynew) || _integration_failed(t, "a value is not finite")
+        end
+        _try!(sim, cs, t, y)
+        t = t1
         sim.time = t
         for i in eachindex(vars)
             vars[i].value = w.ynew[i]       # recorded: the old value lasted the step
         end
         copyto!(y, w.ynew)
-        _wake_finished!(sim, cs) && return nothing
+        # If none holds on the redone step, the next step catches it
+        crossed && _wake_finished!(sim, cs) && return nothing
     end
     return nothing
+end
+
+"""
+    _crossing(sim, cs, f!, t0, t1) -> (tb, tol)
+
+Find the first time in the step from `t0` to `t1` at which a condition holds, as it does
+at `t1`, by bisection on the cubic Hermite interpolation of the step, to within `tol`.
+Return `tb`, the upper end of the bisection's bracket, and `tol`. The step's start is in
+`cs.y` and the derivative there in `cs.w.f0`, and its end in `cs.w.ynew`; the trial
+values are left in the variables.
+"""
+function _crossing(sim::Simulation, cs::ContinuousState, f!::Derivatives, t0::Float64,
+                   t1::Float64)
+    (; y, w) = cs
+    y1 = w.ynew
+    f1 = similar(y)
+    f!(f1, t1, y1)                  # the derivative at the step's end
+    tol = max(1e-10 * (t1 - t0), _min_step(t1))
+    trial = similar(y)
+    lo, hi = t0, t1
+    while hi - lo >= tol
+        mid = (lo + hi) / 2
+        hermite!(trial, t0, y, w.f0, t1, y1, f1, mid)
+        if _holds_at!(sim, cs, mid, trial)
+            hi = mid
+        else
+            lo = mid
+        end
+    end
+    return hi, tol
 end
 
 """

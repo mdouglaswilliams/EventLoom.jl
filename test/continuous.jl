@@ -277,6 +277,36 @@ end
     end
 end
 
+# Heats at 1 a unit of time until 10
+@process heating() begin
+    v = Variable(0.0; continuous = true)
+    CVARS[:h] = v
+    @work_continuously until v[] >= 10 begin
+        v.dt = 1.0
+    end
+    push!(CLOG, (current_time(), v[]))
+end
+
+@event set_value(name, x) begin
+    CVARS[name][] = x
+end
+
+# The ingot of the furnace model: heats from 150 toward 1500 until target
+@process ingot(name, target) begin
+    T = Variable(150.0; continuous = true)
+    @work_continuously until T[] >= target begin
+        T.dt = (1500.0 - T[]) * 0.12
+    end
+    push!(CLOG, (name, current_time(), T[]))
+end
+
+"The time an ingot reaches `target`."
+ingot_time(target) = log((1500 - 150) / (1500 - target)) / 0.12
+
+@event mark(name) begin
+    push!(CLOG, (name, current_time()))
+end
+
 # Run a model, clearing what the processes record first
 function run_model(f)
     empty!(CLOG)
@@ -288,13 +318,12 @@ end
 @testset "Working continuously" begin
     @testset "a process works until its condition holds" begin
         run_model() do
-            integration!(max_step = 0.01)
             @schedule at 0.0 cooling(1.0)
             start_simulation()
         end
         @test length(CLOG) == 1
         t, v = CLOG[1]
-        @test log(2) <= t <= log(2) + 0.01
+        @test t ≈ log(2) atol = 1e-6
         @test v <= 0.5
         @test v ≈ exp(-t) atol = 1e-6
     end
@@ -323,6 +352,15 @@ end
         end
         @test CALLS[] == 60
         @test v ≈ exp(-1) atol = 1e-6
+    end
+
+    @testset "max_step limits fixed steps" begin
+        run_model() do
+            integration!(step = 1.0, max_step = 0.1)
+            @schedule at 0.0 decaying(:a)
+            start_simulation(until = 1.0)
+        end
+        @test CALLS[] == 60
     end
 
     @testset "max_step limits adaptive steps" begin
@@ -375,6 +413,15 @@ end
         end
         @test CLOG == [0.0]
         @test CALLS[] == 0
+    end
+
+    @testset "a condition an event makes true returns at that time" begin
+        run_model() do
+            @schedule at 0.0 heating()
+            @schedule at 1.0 set_value(:h, 20.0)
+            start_simulation()
+        end
+        @test CLOG == [(1.0, 20.0)]
     end
 
     @testset "with no condition and no events the run ends" begin
@@ -470,5 +517,65 @@ end
         end
         @test all(e -> e isa ArgumentError && occursin("@work_continuously", e.msg),
                   errors)
+    end
+end
+
+@testset "Crossings" begin
+    @testset "an ingot stops at the exact time it reaches its target" begin
+        run_model() do
+            @schedule at 0.0 ingot(:a, 900.0)
+            start_simulation()
+        end
+        (_, t, T), = CLOG
+        @test t ≈ ingot_time(900.0) atol = 1e-6
+        @test T >= 900.0
+    end
+
+    @testset "with fixed steps too" begin
+        run_model() do
+            integration!(step = 0.5)
+            @schedule at 0.0 ingot(:a, 900.0)
+            start_simulation()
+        end
+        (_, t, T), = CLOG
+        @test t ≈ ingot_time(900.0) atol = 1e-4
+        @test T >= 900.0
+    end
+
+    @testset "ingots with different targets each stop at their own time" begin
+        run_model() do
+            @schedule at 0.0 ingot(:a, 1200.0)
+            @schedule at 0.0 ingot(:b, 900.0)
+            start_simulation()
+        end
+        @test [r[1] for r in CLOG] == [:b, :a]
+        for (name, target) in ((:a, 1200.0), (:b, 900.0))
+            (_, t, T), = filter(r -> r[1] === name, CLOG)
+            @test t ≈ ingot_time(target) atol = 1e-6
+            @test T >= target
+        end
+    end
+
+    @testset "crossings at the same time resume in the order they started" begin
+        run_model() do
+            @schedule at 0.0 ingot(:a, 900.0)
+            @schedule at 0.0 ingot(:b, 900.0)
+            start_simulation()
+        end
+        @test [r[1] for r in CLOG] == [:a, :b]
+        @test CLOG[1][2] == CLOG[2][2]
+        @test CLOG[1][2] ≈ ingot_time(900.0) atol = 1e-6
+    end
+
+    @testset "a crossing at the time of an event" begin
+        run_model() do
+            @schedule at 0.0 ingot(:a, 900.0)
+            @schedule at ingot_time(900.0) mark(:event)
+            start_simulation()
+        end
+        @test sort([r[1] for r in CLOG]) == [:a, :event]
+        times = [r[2] for r in CLOG]
+        @test issorted(times)
+        @test all(t -> isapprox(t, ingot_time(900.0); atol = 1e-6), times)
     end
 end
