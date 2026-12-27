@@ -5,15 +5,16 @@
 # |_____| \_/ \___|_| |_|\__|_____\___/ \___/|_| |_| |_(_)/ |_|  |  and other contributors
 #                                                       |__/     |
 #
-# A discrete-event simulation engine and language in Julia.
+# A discrete-event and continuous simulation engine and language in Julia.
 #
 # Licensed under the MIT License. See LICENSE.md file in the project root for full license
 # information.
 
 """
-EventLoom is a package for discrete-event simulation. A model is built from events, which
-happen at an instant, activities, which have a start, a duration and a stop, and processes,
-which run over simulated time and are written as ordinary sequential code. EventLoom:
+EventLoom is a package for discrete-event and continuous (hybrid) simulation. A model is
+built from events, which happen at an instant, activities, which have a start, a duration
+and a stop, and processes, which run over simulated time and are written as ordinary
+sequential code. EventLoom:
 
 - Schedules events, activities and processes on a simulated clock, in a repeatable order.
 - Lets processes wait, share resources, send each other messages, and interrupt, resume

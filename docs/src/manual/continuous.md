@@ -96,13 +96,19 @@ use `@work_continuously until` with that condition.
 The integrator calls the body and the condition many times, at trial times and
 values. So the body should only compute derivatives, and the condition should
 only test. Neither should schedule anything, wait or set variables. EventLoom
-doesn't check this. Both can read variables and [`current_time`](@ref).
+doesn't check this. Both can read variables and [`current_time`](@ref). A
+variable's `stats` and `history` read there are as of its last record, at the
+last accepted step or setting, not at the trial time. So a condition such as
+`until level.stats.mean >= 5.0` on an ordinary variable sees a new mean only
+when the variable is set, and on a continuous one only after each step.
 
 If either throws an exception, the process fails. Its `finally` blocks run,
 [`@with_resource`](@ref) gives back its units, and the run stops with a
 [`EventLoom.ProcessError`](@ref EventLoom.ProcessError) that holds the original
-exception. A `try` around `@work_continuously` doesn't catch that exception
-itself, but an internal wrapper whose `exception` field is the original.
+exception. A `try` around `@work_continuously` usually catches not that
+exception itself, but an internal wrapper whose `exception` field is the
+original. When the condition throws as the process itself checks it, before the
+first step or on resume, the `try` catches the original exception.
 
 [`stop_simulation`](@ref) in either one stops the run. But if the condition
 calls it when the process itself checks it, before the first step or on resume,
