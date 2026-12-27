@@ -98,3 +98,111 @@ using EventLoom: RKF45, rkf45_step!, next_step, hermite!
         @test w.ynew ≈ exp(-0.1) .* [1.0, 2.0, 3.0]
     end
 end
+
+# What a test sees inside a process or an event, where an error would end the run
+const SEEN = Ref{Any}()
+
+caught(f) =
+    try
+        f()
+        nothing
+    catch e
+        e
+    end
+
+@process makes_continuous(f) begin
+    SEEN[] = f()
+end
+
+@event makes_in_event() begin
+    SEEN[] = caught(() -> Variable(1.0; continuous = true))
+end
+
+# Run f in a process and return what it returns
+function in_process(f)
+    SEEN[] = missing
+    @simulation begin
+        @schedule at 0.0 makes_continuous(f)
+        start_simulation()
+    end
+    return SEEN[]
+end
+
+@testset "Continuous variables" begin
+    @testset "a continuous variable is a Float64 that its process owns" begin
+        v, owned, index, owner, process = in_process() do
+            v = Variable(150; continuous = true)
+            sim = EventLoom.current_simulation()
+            process = EventLoom.current_process()
+            v, copy(sim.continuous.owned[process]), v.index, v.owner, process
+        end
+        @test v isa Variable{Float64}
+        @test v[] === 150.0
+        @test length(owned) == 1 && owned[1] === v
+        @test index == 0
+        @test owner === process
+        @test EventLoom.iscontinuous(v)
+    end
+
+    @testset "every constructor form can make one, keeping the other keywords" begin
+        vs, owned = in_process() do
+            vs = [Variable{Float64}(2; continuous = true),
+                  Variable{Float64}(; continuous = true),
+                  Var(3.0f0; continuous = true, history = true, stats = false)]
+            sim = EventLoom.current_simulation()
+            vs, copy(sim.continuous.owned[EventLoom.current_process()])
+        end
+        @test [v[] for v in vs] == [2.0, 0.0, 3.0]
+        @test all(v -> v isa Variable{Float64} && EventLoom.iscontinuous(v), vs)
+        @test length(owned) == 3 && all(map(===, owned, vs))
+        @test !isnothing(vs[3].history) && isnothing(vs[3].stats)
+    end
+
+    @testset "it can't be made outside a process" begin
+        outside = caught(() -> Variable(1.0; continuous = true))
+        body = @simulation caught(() -> Variable(1.0; continuous = true))
+        SEEN[] = missing
+        @simulation begin
+            @schedule at 0.0 makes_in_event()
+            start_simulation()
+        end
+        for error in (outside, body, SEEN[])
+            @test error isa ArgumentError
+            @test occursin("process", error.msg)
+        end
+    end
+
+    @testset "it is a Float64 with time-weighted data" begin
+        errors = in_process() do
+            [caught(() -> Variable{Int}(1; continuous = true)),
+             caught(() -> Variable{Int}(; continuous = true)),
+             caught(() -> Variable(1.0; continuous = true, data = :tally)),
+             caught(() -> Variable(1.0; continuous = true, data = :none))]
+        end
+        @test all(e -> e isa ArgumentError, errors)
+    end
+
+    @testset "dt can't be set outside @work_continuously, or read" begin
+        set, read, value = in_process() do
+            v = Variable(1.0; continuous = true)
+            caught(() -> v.dt = 1.0), caught(() -> v.dt), v[]
+        end
+        @test set isa ArgumentError
+        @test occursin("@work_continuously", set.msg)
+        @test read isa ArgumentError
+        @test value == 1.0
+        ordinary = Variable(1.0)
+        @test_throws "@work_continuously" ordinary.dt = 1.0
+    end
+
+    @testset "ordinary variables are as before" begin
+        v = Variable(1)
+        @test v isa Variable{Int}
+        v[] += 1
+        @test v[] == 2
+        @test v.index == 0 && isnothing(v.owner)
+        @test !EventLoom.iscontinuous(v)
+        @test @inferred(Variable(1)) isa Variable{Int}
+        @test EventLoom.Simulation().continuous === nothing
+    end
+end

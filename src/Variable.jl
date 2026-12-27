@@ -14,8 +14,10 @@ include("Statistics.jl")
 include("History.jl")
 
 """
-    Variable{T}(value; data = :accumulate, history = false, stats = true)
-    Variable{T}(; data = :accumulate, history = false, stats = true)
+    Variable{T}(value; data = :accumulate, history = false, stats = true,
+                continuous = false)
+    Variable{T}(; data = :accumulate, history = false, stats = true,
+                continuous = false)
     Variable(value; ...)
 
 A variable automatically maintains the history and statistics of its value over
@@ -29,6 +31,13 @@ works too. `v.value` is the same as `v[]`.
 for one observation per assignment (the initial value counts as one), or
 `:none`. A time-weighted value that is replaced at once, and so lasts no time,
 isn't counted.
+
+`continuous = true` makes a variable whose value the integrator changes by a
+differential equation. It belongs to the process that creates it, so it can only
+be made within a process. It is a `Variable{Float64}`: `Variable(value)` converts
+the value, and any other `T` is an `ArgumentError`, as is `data` other than
+`:accumulate`. Its derivative is set with `v.dt = x`, only in the body of
+`@work_continuously`, and can't be read.
 
 The object that `v.stats` or `v.history` gives is brought up to date only when the
 variable is next set, or its `stats` or `history` is read again. So read it when
@@ -52,49 +61,62 @@ mutable struct Variable{T<:Real}
     history::Union{History{T}, Nothing}
     stats::Union{Stats{T}, Nothing}
     sim::Union{Simulation, Nothing}   # the simulation whose clock it follows
+    index::Int   # its place in the state vector, or 0 when it isn't integrated
+    owner::Any   # the Process of a continuous variable, or else nothing
     function Variable{T}(value::T;
                          data=:accumulate,
                          history=false,
-                         stats=true) where {T<:Real}
+                         stats=true,
+                         continuous::Bool=false) where {T<:Real}
+        continuous && _check_continuous(T, data)
         sim = current_simulation()
         start = isnothing(sim) ? 0.0 : sim.time
         if data == :none
-            return new(value, start, nothing, nothing, sim)
+            var = new(value, start, nothing, nothing, sim, 0, nothing)
         elseif data == :tally
-            return new(value, start,
-                       history ? TalliedHistory{T}(value) : nothing,
-                       stats ? TalliedStats{T}(value) : nothing, sim)
+            var = new(value, start,
+                      history ? TalliedHistory{T}(value) : nothing,
+                      stats ? TalliedStats{T}(value) : nothing, sim, 0, nothing)
         elseif data == :accumulate
-            return new(value, start,
-                       history ? AccumulatedHistory{T}(value) : nothing,
-                       stats ? AccumulatedStats{T}(value) : nothing, sim)
+            var = new(value, start,
+                      history ? AccumulatedHistory{T}(value) : nothing,
+                      stats ? AccumulatedStats{T}(value) : nothing, sim, 0, nothing)
         else
             throw(ArgumentError("expected :none, :tally, or :accumulate, got $data"))
         end
+        continuous && _own!(var)
+        return var
     end
     function Variable{T}(;
                          data=:accumulate,
                          history=false,
-                         stats=true) where {T<:Real}
+                         stats=true,
+                         continuous::Bool=false) where {T<:Real}
+        continuous && _check_continuous(T, data)
         sim = current_simulation()
         start = isnothing(sim) ? 0.0 : sim.time
         if data == :none
-            return new(zero(T), start, nothing, nothing, sim)
+            var = new(zero(T), start, nothing, nothing, sim, 0, nothing)
         elseif data == :tally
-            return new(zero(T), start,
-                       history ? TalliedHistory{T}() : nothing,
-                       stats ? TalliedStats{T}() : nothing, sim)
+            var = new(zero(T), start,
+                      history ? TalliedHistory{T}() : nothing,
+                      stats ? TalliedStats{T}() : nothing, sim, 0, nothing)
         elseif data == :accumulate
-            return new(zero(T), start,
-                       history ? AccumulatedHistory{T}() : nothing,
-                       stats ? AccumulatedStats{T}() : nothing, sim)
+            var = new(zero(T), start,
+                      history ? AccumulatedHistory{T}() : nothing,
+                      stats ? AccumulatedStats{T}() : nothing, sim, 0, nothing)
         else
             throw(ArgumentError("expected :none, :tally, or :accumulate, got $data"))
         end
+        continuous && _own!(var)
+        return var
     end
 end
 
-Variable(value::T; kwargs...) where {T<:Real} = Variable{T}(value; kwargs...)
+# A continuous variable is a Float64, whatever the type of its first value
+Variable(value::T; continuous::Bool=false, kwargs...) where {T<:Real} =
+    continuous ? Variable{Float64}(value; continuous=true, kwargs...) :
+                 Variable{T}(value; kwargs...)
 
 # A first value of another type is converted, as later ones are
 Variable{T}(value::Real; kwargs...) where {T<:Real} =
@@ -191,11 +213,16 @@ function Base.getproperty(var::Variable{T}, name::Symbol) where T<:Real
     if name == :value || name == :prev_update
         return getfield(var, name)
     end
+    # Used internally, by the integrator
+    if name == :index || name == :owner
+        return getfield(var, name)
+    end
     # Otherwise, synchronize the variable and return the requested field.
     if name == :history || name == :stats
         _sync!(var)
         return getfield(var, name)
     end
+    name == :dt && throw(ArgumentError("a derivative can't be read: dt can only be set"))
     throw(ArgumentError("expected a Variable field, given $name"))
 end
 
@@ -203,9 +230,11 @@ end
 Set the value of a variable, recording it in the variable's history and
 statistics. The value is converted to the variable's type `T`, so every
 assignment is recorded (an `InexactError` is thrown if it can't be converted
-exactly). Only `value` can be set.
+exactly). Only `value` can be set, and `dt`, the derivative of a continuous
+variable, in the body of `@work_continuously`.
 """
 function Base.setproperty!(var::Variable{T}, name::Symbol, value) where T<:Real
+    name == :dt && return _set_derivative!(var, value)
     if name!= :value
         throw(ArgumentError("expected Variable field :value, given $name"))
     end

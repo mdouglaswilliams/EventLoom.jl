@@ -52,6 +52,8 @@ simulation.
       run first, or 0 if it hasn't run
 - `left::Union{IdDict{Any, Float64}, Nothing}`: the time here when each
       [`Variable`](@ref) that went on to another simulation left this one
+- `continuous::Union{Nothing, ContinuousState}`: the state of continuous
+      simulation: its variables and integrator, or nothing until it is needed
 
 You should generally use [`@simulation`](@ref) to create and run a new
 simulation.
@@ -75,6 +77,7 @@ mutable struct Simulation
     processes::Base.IdSet{Any}       # of Processes
     started::UInt64
     left::Union{IdDict{Any, Float64}, Nothing}
+    continuous::Any                  # a ContinuousState (defined later) or nothing
     Simulation() = new(false,                        # running
                        false,                        # trace
                        0.0,                          # time
@@ -92,7 +95,8 @@ mutable struct Simulation
                        Base.IdSet{Any}(),            # visits
                        Base.IdSet{Any}(),            # processes
                        0,                            # started
-                       nothing)                      # left
+                       nothing,                      # left
+                       nothing)                      # continuous
 end
 
 "Prints the simulation and its time to the IO stream."
