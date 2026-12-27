@@ -9,17 +9,19 @@ written as ordinary sequential code. You schedule them on a simulated clock, and
 as queue lengths and waiting times as the simulation runs.
 
 !!! note
-    EventLoom is in early development. The API may change, and the package
-    isn't in the Julia General registry yet.
+    EventLoom is in early development, and the API may change.
 
 ## Installation
 
-EventLoom needs Julia 1.10 or later. Install it from GitHub in the package
-REPL, which you open by typing `]`:
+EventLoom needs Julia 1.10 or later. It is in the Julia General registry, so
+install it in the package REPL, which you open by typing `]`:
 
 ```
-pkg> add https://github.com/mdouglaswilliams/EventLoom.jl
+pkg> add EventLoom
 ```
+
+To try the latest changes, which haven't been released yet, use
+`pkg> add EventLoom#main` instead.
 
 The package was called SimEngine until December 2026. If you installed it
 under that name, remove it first with `pkg> rm SimEngine`, and change
