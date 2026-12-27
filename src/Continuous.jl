@@ -38,6 +38,11 @@ struct _ContinuousFailure <: Exception
     backtrace::Any
 end
 
+function Base.showerror(io::IO, e::_ContinuousFailure)
+    print(io, "in @work_continuously: ")
+    showerror(io, e.exception, e.backtrace)
+end
+
 "A failure of `process`, thrown out of the integration to [`_advance!`](@ref)."
 struct _Failing <: Exception
     process::Process
@@ -45,11 +50,12 @@ struct _Failing <: Exception
 end
 
 # Call the derivative body or the condition of `integration`: an exception that escapes
-# is a failure of its process
+# is a failure of its process, except a stop of the simulation
 function _derive(integration::Integration)
     try
         integration.derivative()
     catch e
+        e isa StopSimulation && rethrow()
         _failing(integration, e)
     end
     return nothing
@@ -59,6 +65,7 @@ function _holds(integration::Integration)
     try
         return integration.condition()::Bool
     catch e
+        e isa StopSimulation && rethrow()
         _failing(integration, e)
     end
 end
@@ -210,10 +217,14 @@ any variable with `v[]`, including those of other processes, and `current_time()
 variable whose derivative `body` doesn't set has derivative 0. The process's state is
 `:working`.
 
-An exception thrown by `body` or `condition` is thrown in the process, here, so its
-`finally` blocks run, and the run stops with a [`ProcessError`](@ref). The process can be
-interrupted, resumed and cancelled (see [`interrupt`](@ref) and [`cancel`](@ref)), but
-not scheduled.
+An exception in `body` or `condition` makes the process fail as if it had been thrown
+here: its `finally` blocks run, [`@with_resource`](@ref) gives back its units, and the
+run stops with a [`ProcessError`](@ref) holding the original exception.
+[`stop_simulation`](@ref) in `body` or `condition` stops the run at the last time the
+variables were integrated to, with their values then; a later
+[`start_simulation`](@ref) carries on integrating. The process can be interrupted,
+resumed and cancelled (see [`interrupt`](@ref) and [`cancel`](@ref)), but not
+scheduled.
 
 The integration's step sizes and tolerances are set with [`integration!`](@ref).
 
@@ -403,6 +414,9 @@ now at once.
 If the derivative body or condition of a process throws, the variables and time go back
 to the last accepted ones, the process leaves the integration, and it is scheduled
 immediately, to fail where it is paused (see [`_ContinuousFailure`](@ref)); it returns.
+If one stops the simulation, the variables and time go back to the last accepted ones,
+the set is left as it is, and the `StopSimulation` is rethrown. So is an error of the
+integration.
 """
 function _advance!(sim::Simulation, t_end::Float64)
     cs = sim.continuous::ContinuousState
@@ -457,9 +471,10 @@ function _advance!(sim::Simulation, t_end::Float64)
             crossed && _wake_finished!(sim, cs) && return nothing
         end
     catch e
-        e isa _Failing || rethrow()
-        # Back to the accepted values; the process runs next, and fails
+        # Back to the accepted values: the run stops there, or the process runs next,
+        # and fails
         _try!(sim, cs, t, y)
+        e isa _Failing || rethrow()
         _leave_continuous!(sim, e.process)
         cs.failures[e.process] = e.failure
         schedule_immediate(sim, e.process.notice)

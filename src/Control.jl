@@ -483,7 +483,13 @@ function _run!(sim::Simulation, until::Float64)
             if t_end > sim.time
                 t_end == Inf && !_has_condition(sim.continuous::ContinuousState) &&
                     break
-                _advance!(sim, t_end)
+                try
+                    _advance!(sim, t_end)
+                catch e
+                    # A derivative body or condition can stop the simulation
+                    e isa StopSimulation || rethrow()
+                    _stopped!(e)
+                end
                 continue
             end
         end

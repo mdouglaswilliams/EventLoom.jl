@@ -651,6 +651,22 @@ end
     end
 end
 
+const STOP = Ref(false)      # whether stopping will stop the simulation, once
+
+stop_once() = STOP[] && (STOP[] = false; stop_simulation(true))
+
+# Decays from 1 to 0.1, stopping the simulation once below 0.5, in the derivative body
+# or the condition
+@process stopping(in_condition) begin
+    v = Variable(1.0; continuous = true)
+    CVARS[:s] = v
+    @work_continuously until (in_condition && v[] < 0.5 && stop_once(); v[] <= 0.1) begin
+        !in_condition && v[] < 0.5 && stop_once()
+        v.dt = -v[]
+    end
+    push!(CLOG, (:s, current_time(), v[]))
+end
+
 "The time of the crossing of `name` in `CLOG`."
 crossing_time(name) = only(r[2] for r in CLOG if r[1] === name)
 
@@ -741,6 +757,27 @@ crossing_time(name) = only(r[2] for r in CLOG if r[1] === name)
         @test crossing_time(:d) ≈ whole atol = 1e-6
     end
 
+    @testset "stop_simulation in a derivative body or condition stops the run" begin
+        for in_condition in (false, true)
+            local status, t, value, integrating, again
+            run_model() do
+                STOP[] = true
+                p = stopping(in_condition)
+                @schedule at 0.0 p
+                status = start_simulation()
+                t, value = current_time(), CVARS[:s][]
+                integrating = EventLoom._integrating(EventLoom.current_simulation(), p)
+                again = start_simulation()
+            end
+            @test status === true
+            @test 0.0 < t <= log(2)
+            @test value ≈ exp(-t) atol = 1e-6     # the accepted value, not a trial one
+            @test integrating
+            @test again === nothing
+            @test crossing_time(:s) ≈ whole atol = 1e-5
+        end
+    end
+
     @testset "a value set by an event is a sudden change" begin
         run_model() do
             @schedule at 0.0 decaying(:d)
@@ -784,6 +821,9 @@ crossing_time(name) = only(r[2] for r in CLOG if r[1] === name)
             @test 0.0 < pe.time <= 1.0
             @test :finally in CLOG
             @test pe.process.state === :terminated
+            failure = EventLoom._ContinuousFailure(pe.exception, pe.backtrace)
+            @test startswith(sprint(showerror, failure),
+                             "in @work_continuously: DomainError")
         end
     end
 end
