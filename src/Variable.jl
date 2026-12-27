@@ -144,12 +144,17 @@ const Var = Variable
 
 Return the time of the simulation `var` follows, or `nothing` if it has not
 been used in a simulation. A running simulation becomes the one it follows.
+
+Also return `nothing`, changing nothing, while the simulation is at a trial time
+of the integrator, so that reading `stats` or `history` there records nothing.
 """
 function _clock(var::Variable)
     sim = current_simulation()
     old = getfield(var, :sim)
     if isnothing(sim)
         sim = old
+    elseif _at_trial_time(sim)
+        return nothing
     elseif sim !== old
         isnothing(old) || _switch!(var, old, sim)
         setfield!(var, :sim, sim)

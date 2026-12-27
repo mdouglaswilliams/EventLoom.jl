@@ -667,6 +667,19 @@ stop_once() = STOP[] && (STOP[] = false; stop_simulation(true))
     push!(CLOG, (:s, current_time(), v[]))
 end
 
+# Rises at 1 a unit of time until 10, reading its statistics and history, and those of an
+# ordinary variable, in the derivative body and the condition if `reading`
+@process rising(reading) begin
+    n = Variable(3; history = true)
+    v = Variable(0.0; continuous = true, history = true)
+    peek() = reading && (v.stats; v.history; n.stats; n.history)
+    @work_continuously until (peek(); v[] >= 10.0) begin
+        peek()
+        v.dt = 1.0
+    end
+    CVARS[:v], CVARS[:n] = v, n
+end
+
 "The time of the crossing of `name` in `CLOG`."
 crossing_time(name) = only(r[2] for r in CLOG if r[1] === name)
 
@@ -790,6 +803,50 @@ crossing_time(name) = only(r[2] for r in CLOG if r[1] === name)
         @test [r[2] for r in records] == [2.0, 3.0]
         @test records[1][3] ≈ exp(-1) atol = 1e-6
         @test records[2][3] ≈ exp(-2) atol = 1e-6
+    end
+
+    @testset "reading statistics at trial times records nothing" begin
+        recorded = map((false, true)) do reading
+            run_model() do
+                @schedule at 0.0 rising(reading)
+                start_simulation()
+                map((CVARS[:v], CVARS[:n])) do var
+                    (var.stats.n, var.stats.mean, var.stats.max,
+                     copy(var.history.data), copy(var.history.durations))
+                end
+            end
+        end
+        @test recorded[2] == recorded[1]
+        @test recorded[2][1][1] ≈ 10.0
+    end
+
+    @testset "cancelling an interrupted continuous process ends it" begin
+        local p, owned
+        pits = Resource(1, "pits")
+        run_model() do
+            p = pit_ingot(pits, :a, 900.0)
+            @schedule at 0.0 p
+            @schedule at 1.0 interrupt_it(:a, p)
+            @schedule at 2.0 cancel_it(p)
+            start_simulation()
+            owned = EventLoom.current_simulation().continuous.owned
+        end
+        @test (:cancelled, true) in CLOG
+        @test p.state === :terminated
+        @test pits.available[] == pits.units    # its finally blocks ran
+        @test !haskey(owned, p)
+    end
+
+    @testset "an ended process's stored failure is forgotten" begin
+        failures = in_process() do
+            sim = EventLoom.current_simulation()
+            Variable(1.0; continuous = true)
+            cs = sim.continuous
+            cs.failures[EventLoom.current_process()] =
+                EventLoom._ContinuousFailure(ErrorException("x"), [])
+            cs.failures
+        end
+        @test isempty(failures)
     end
 
     @testset "a nested simulation integrates on its own" begin

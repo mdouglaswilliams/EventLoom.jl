@@ -93,6 +93,8 @@ The continuous part of a [`Simulation`](@ref).
 - `max_step::Float64`: the longest step
 - `evaluating::Bool`: true while the derivatives are being evaluated, the only time they
   can be set
+- `trial::Bool`: true while the simulation's time and the variables' values may be
+  trial ones, so nothing is recorded
 - `failures::IdDict{Process, _ContinuousFailure}`: the exceptions thrown by the
   derivative bodies or conditions of processes, to be thrown in them when they run
 """
@@ -108,11 +110,13 @@ mutable struct ContinuousState
     step::Union{Nothing, Float64}
     max_step::Float64
     evaluating::Bool
+    trial::Bool
 
     ContinuousState() =
         new(Integration[], IdDict{Process, Vector{Variable{Float64}}}(),
             IdDict{Process, _ContinuousFailure}(), Variable{Float64}[], Float64[],
-            Float64[], RKF45(0), 1e-6, nothing, Inf, false)
+            Float64[], RKF45(0), 1e-6, nothing, Inf, false,
+            false)
 end
 
 "Return the continuous state of `sim`, which is created on first use."
@@ -120,6 +124,10 @@ function _continuous(sim::Simulation)
     isnothing(sim.continuous) && (sim.continuous = ContinuousState())
     return sim.continuous::ContinuousState
 end
+
+"Return whether the time of `sim` may be a trial one of the integrator."
+_at_trial_time(sim::Simulation) =
+    !isnothing(sim.continuous) && (sim.continuous::ContinuousState).trial
 
 "Return whether `var` is a continuous variable."
 iscontinuous(var::Variable) = !isnothing(getfield(var, :owner))
@@ -220,12 +228,17 @@ any variable with `v[]`, including those of other processes, and `current_time()
 variable whose derivative `body` doesn't set has derivative 0. The process's state is
 `:working`.
 
-An exception in `body` or `condition` makes the process fail as if it had been thrown
-here: its `finally` blocks run, [`@with_resource`](@ref) gives back its units, and the
-run stops with a [`ProcessError`](@ref) holding the original exception.
+An exception in `body` or `condition` makes the process fail: it is thrown here, its
+`finally` blocks run, [`@with_resource`](@ref) gives back its units, and the run stops
+with a [`ProcessError`](@ref) holding the original exception. What is thrown here is an
+internal wrapper, so a `try` around `@work_continuously` catches that, with the original
+exception in its `exception` field.
 [`stop_simulation`](@ref) in `body` or `condition` stops the run at the last time the
 variables were integrated to, with their values then; a later
-[`start_simulation`](@ref) carries on integrating. The process can be interrupted,
+[`start_simulation`](@ref) carries on integrating. But a `stop_simulation` thrown by
+`condition` when the process itself checks it, before the first step or on resume, ends
+the process, like `stop_simulation` anywhere in a process body, rather than pausing the
+run. The process can be interrupted,
 resumed and cancelled (see [`interrupt`](@ref) and [`cancel`](@ref)), but not
 scheduled.
 
@@ -389,8 +402,16 @@ end
 
 "Put the trial time `t` and values `y` in `sim`, without recording them."
 function _try!(sim::Simulation, cs::ContinuousState, t::Float64, y::Vector{Float64})
+    cs.trial = true
     _put!(cs.vars, y)
     sim.time = t
+    return nothing
+end
+
+"Go back from a trial to the accepted time `t` and values `y`."
+function _restore!(sim::Simulation, cs::ContinuousState, t::Float64, y::Vector{Float64})
+    _try!(sim, cs, t, y)
+    cs.trial = false
     return nothing
 end
 
@@ -430,20 +451,24 @@ function _advance!(sim::Simulation, t_end::Float64)
         _wake_finished!(sim, cs) && return nothing  # an event may have made one hold
         f! = Derivatives(sim, cs)
         floor = 0.0     # the shortest step, just after a crossing not yet caught
+        limit = Inf     # and the longest: the rest of the step that had it
         while t < t_end
             fixed = cs.step
-            h = max(min(isnothing(fixed) ? cs.h : fixed, cs.max_step), floor)
+            h = max(min(isnothing(fixed) ? cs.h : fixed, cs.max_step, limit), floor)
             # The last step lands on t_end, also when rounding leaves it short
             last = t_end - t <= h * (1 + 1e-9)
             last && (h = t_end - t)
             ratio = rkf45_step!(f!, w, t, y, h)
-            _try!(sim, cs, t, y)        # the accepted values and time again
+            _restore!(sim, cs, t, y)    # the accepted values and time again
             if isnothing(fixed)
                 isfinite(ratio) ||
                     _integration_failed(t, "a derivative is not finite, or the error " *
                                            "can't be within a tolerance of 0")
                 next = next_step(h, ratio)
-                if ratio > 1 && h > floor   # a step at the floor is accepted
+                # A step at the floor is accepted whatever its error. The floor is
+                # set only for the step after a missed crossing, and without this a
+                # rejected one would be raised to the same size again, for ever
+                if ratio > 1 && h > floor
                     next < _min_step(t) &&
                         _integration_failed(t, "the step size fell below " *
                                                "$(_min_step(t))")
@@ -455,15 +480,16 @@ function _advance!(sim::Simulation, t_end::Float64)
             end
             all(isfinite, w.ynew) || _integration_failed(t, "a value is not finite")
             t1 = last ? t_end : t + h
-            floor = 0.0
+            floor, limit = 0.0, Inf
             crossed = _holds_at!(sim, cs, t1, w.ynew)
+            step_end = t1
             if crossed
                 t1, floor = _crossing(sim, cs, f!, t, t1)
                 # Redo the step to the crossing, accepted whatever its error
                 rkf45_step!(f!, w, t, y, t1 - t)
                 all(isfinite, w.ynew) || _integration_failed(t, "a value is not finite")
             end
-            _try!(sim, cs, t, y)
+            _restore!(sim, cs, t, y)
             t = t1
             sim.time = t
             for i in eachindex(vars)
@@ -471,12 +497,15 @@ function _advance!(sim::Simulation, t_end::Float64)
             end
             copyto!(y, w.ynew)
             # If none holds on the redone step, the next step catches it
-            crossed && _wake_finished!(sim, cs) && return nothing
+            if crossed
+                _wake_finished!(sim, cs) && return nothing
+                limit = step_end - t
+            end
         end
     catch e
         # Back to the accepted values: the run stops there, or the process runs next,
         # and fails
-        _try!(sim, cs, t, y)
+        _restore!(sim, cs, t, y)
         e isa _Failing || rethrow()
         _leave_continuous!(sim, e.process)
         cs.failures[e.process] = e.failure
@@ -488,8 +517,8 @@ end
 """
     _crossing(sim, cs, f!, t0, t1) -> (tb, tol)
 
-Find the first time in the step from `t0` to `t1` at which a condition holds, as it does
-at `t1`, by bisection on the cubic Hermite interpolation of the step, to within `tol`.
+Find a time in the step from `t0` to `t1` at which a condition becomes true, as it holds
+at `t1` (the first, if it doesn't flip back within the step), by bisection on the cubic Hermite interpolation of the step, to within `tol`.
 Return `tb`, the upper end of the bisection's bracket, and `tol`. The step's start is in
 `cs.y` and the derivative there in `cs.w.f0`, and its end in `cs.w.ynew`; the trial
 values are left in the variables.
