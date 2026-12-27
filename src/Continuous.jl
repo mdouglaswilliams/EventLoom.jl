@@ -225,14 +225,18 @@ The integrator calls `body` and `condition` many times, at trial times and value
 `body` should only compute derivatives and `condition` only test: they shouldn't
 schedule anything, wait or set variables. It can read
 any variable with `v[]`, including those of other processes, and `current_time()`. A
+variable's `stats` and `history` read there are as of its last record, the last accepted
+step or setting, not the trial time. A
 variable whose derivative `body` doesn't set has derivative 0. The process's state is
 `:working`.
 
 An exception in `body` or `condition` makes the process fail: it is thrown here, its
 `finally` blocks run, [`@with_resource`](@ref) gives back its units, and the run stops
-with a [`ProcessError`](@ref) holding the original exception. What is thrown here is an
-internal wrapper, so a `try` around `@work_continuously` catches that, with the original
-exception in its `exception` field.
+with a [`ProcessError`](@ref) holding the original exception. When the integrator found
+the exception, what is thrown here is an internal wrapper, so a `try` around
+`@work_continuously` catches that, with the original exception in its `exception` field.
+When `condition` throws as the process itself checks it, before the first step or on
+resume, the `try` catches the original exception.
 [`stop_simulation`](@ref) in `body` or `condition` stops the run at the last time the
 variables were integrated to, with their values then; a later
 [`start_simulation`](@ref) carries on integrating. But a `stop_simulation` thrown by
