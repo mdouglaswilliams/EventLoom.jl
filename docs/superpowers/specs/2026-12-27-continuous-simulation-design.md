@@ -175,8 +175,11 @@ All **my call**:
   `step`, except where shortened to land on an event time or a crossing. Steps
   are never longer than `max_step`.
 - **Accepted steps.** After each accepted step, each variable's value is set the
-  ordinary way, so its time-weighted statistics and history record it (the value
-  over each step is counted as constant, as Racket did).
+  ordinary way, at the step's midpoint, so its time-weighted statistics and
+  history record it by the trapezoid rule: the old value for the first half of
+  the step, the new one for the second. (Changed after review from counting the
+  value as constant over each step, as Racket did, which left a mean about 3%
+  off with the default steps.)
 - **Conditions and crossings.** After each accepted step the conditions are
   checked, with the variables at the step's end. If any is true, the integrator
   finds the earliest time in the step at which one becomes true, by bisection on

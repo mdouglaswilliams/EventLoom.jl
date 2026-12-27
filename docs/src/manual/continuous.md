@@ -31,8 +31,8 @@ end
 end
 ```
 
-The exact time is `log(70 / 20) / 0.1`, about 12.53 minutes. The mean is less
-accurate; see [Statistics](#Statistics).
+The exact time is `log(70 / 20) / 0.1`, about 12.53 minutes. The mean is a
+little less accurate; see [Statistics](#Statistics).
 
 ## Continuous variables
 
@@ -168,11 +168,13 @@ condition becoming true.
 
 ## Statistics
 
-After each step, each variable's new value is recorded, as if the variable had
-been set. So its statistics count the value as constant over each step, at the
-value the step started with, and its history is a staircase. Adaptive steps can
-be long, which makes the mean less accurate and a plot coarse. A shorter
-`max_step` helps both. For the coffee, the exact mean temperature is 59.91:
+After each step, each variable's new value is recorded at the middle of the
+step, as if the variable had been set then. So its statistics count the value
+the step started with for the first half of the step, and the new value for the
+second half: the trapezoid rule. Its history is a staircase, with the stairs at
+the middle of each step. Adaptive steps can be long, which makes a plot coarse
+and the mean a little less accurate. For the coffee, the mean above is 59.94,
+and the exact mean is 59.91. A shorter `max_step` helps both:
 
 ```@example continuous
 @simulation begin

@@ -8,7 +8,8 @@ such as 0.2.0, can break existing models.
 ## [Unreleased]
 
 - Continuous simulation: `Variable(x; continuous = true)`, `@work_continuously`
-  and `integration!`, and the ingot furnace example.
+  and `integration!`, and the ingot furnace example. The time-weighted
+  statistics of a continuous variable use the trapezoid rule over each step.
 
 ## [0.1.0] - 2026-12-14
 

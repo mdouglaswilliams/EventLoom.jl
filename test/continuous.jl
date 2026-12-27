@@ -459,6 +459,31 @@ end
         @test m ≈ (1 - exp(-5)) / 5 atol = 1e-2
     end
 
+    @testset "statistics count half of each step at each end's value" begin
+        # A straight line: the mean is exact with fixed steps of 0.5
+        m = Ref(NaN)
+        @process rising() begin
+            v = Variable(0.0; continuous = true)
+            @work_continuously until v[] >= 10.0 begin
+                v.dt = 1.0
+            end
+            m[] = v.stats.mean
+        end
+        @simulation begin
+            integration!(step = 0.5)
+            @schedule at 0.0 rising()
+            start_simulation()
+        end
+        @test m[] ≈ 5.0 atol = 1e-9
+        # Default adaptive steps: close to the exact mean
+        m = run_model() do
+            @schedule at 0.0 decaying(:a)
+            start_simulation(until = 5.0)
+            EventLoom.mean(CVARS[:a].stats)
+        end
+        @test m ≈ (1 - exp(-5)) / 5 rtol = 1e-2   # left-point: 12% high
+    end
+
     @testset "integration! checks its settings" begin
         @simulation begin
             @test_throws ArgumentError integration!(step = 0)

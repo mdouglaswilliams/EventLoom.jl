@@ -490,11 +490,15 @@ function _advance!(sim::Simulation, t_end::Float64)
                 all(isfinite, w.ynew) || _integration_failed(t, "a value is not finite")
             end
             _restore!(sim, cs, t, y)
+            # Recorded at the step's midpoint, so that the old value counts for the
+            # first half of the step and the new one for the second (the trapezoid
+            # rule, for time-weighted statistics)
+            sim.time = t + (t1 - t) / 2
+            for i in eachindex(vars)
+                vars[i].value = w.ynew[i]
+            end
             t = t1
             sim.time = t
-            for i in eachindex(vars)
-                vars[i].value = w.ynew[i]   # recorded: the old value lasted the step
-            end
             copyto!(y, w.ynew)
             # If none holds on the redone step, the next step catches it
             if crossed
