@@ -30,6 +30,7 @@ makedocs(
             "Messages" => "manual/messages.md",
             "Resources" => "manual/resources.md",
             "Statistics and plotting" => "manual/statistics.md",
+            "Continuous models" => "manual/continuous.md",
             "Running a simulation" => "manual/running.md",
         ],
         "How it works" => "how-it-works.md",

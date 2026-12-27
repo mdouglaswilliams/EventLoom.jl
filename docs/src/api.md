@@ -76,6 +76,15 @@ reset_stats!
 plot_history
 ```
 
+## Continuous models
+
+[Continuous models](manual/continuous.md) in the manual shows how to use these.
+
+```@docs
+@work_continuously
+integration!
+```
+
 ## Information
 
 ```@docs

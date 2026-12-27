@@ -66,7 +66,8 @@ scheduled, in time order, until nothing is left or the simulation is stopped.
   [events and scheduling](manual/events.md),
   [activities](manual/activities.md), [processes](manual/processes.md),
   [messages](manual/messages.md), [resources](manual/resources.md),
-  [statistics and plotting](manual/statistics.md), and
+  [statistics and plotting](manual/statistics.md),
+  [continuous models](manual/continuous.md), and
   [running a simulation](manual/running.md), including stopping, tracing and
   doing many runs.
 - **[How it works](how-it-works.md)** walks through a complete, simplified

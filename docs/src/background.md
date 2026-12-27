@@ -369,7 +369,9 @@ EventLoom supports all three approaches, and models can mix them:
 
 An activity starts when it is scheduled, or, with `@when`, once a condition is met, such
 as a teller being free (see [Waiting for a condition](manual/activities.md#Waiting-for-a-condition)).
-Continuous and hybrid simulation are not supported yet.
+EventLoom also supports continuous simulation, in processes that work continuously, with
+variables that change by differential equations between events. So a model can be hybrid
+(see [Continuous models](manual/continuous.md)).
 
 ### The bank example in EventLoom
 

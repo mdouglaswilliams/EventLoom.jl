@@ -23,13 +23,14 @@ which run over simulated time and are written as ordinary sequential code. Event
 - Runs simulations within simulations, for example for Monte Carlo models.
 
 It supports event-based, activity-based and process-based models, and mixtures of them. It
-doesn't support continuous models.
+also supports continuous models: a process can work continuously, with variables that
+change by differential equations between events (see [`@work_continuously`](@ref)).
 
 EventLoom grew out of the [Racket Simulation Collection](https://planet.racket-lang.org/display.ss?package=simulation.plt&owner=williams),
 a combined discrete and continuous simulation engine for Racket (formerly known as PLT
-Scheme), and reimplements its discrete-event part. It was developed from SimLynx, an
-earlier reimplementation in Julia by M. Douglas Williams and his students at the
-University of Colorado Denver. Julia was chosen for its macros, which
+Scheme), and reimplements its discrete-event and continuous simulation. It was developed
+from SimLynx, an earlier reimplementation in Julia by M. Douglas Williams and his
+students at the University of Colorado Denver. Julia was chosen for its macros, which
 make a compact modeling language possible; its tasks, which keep a process's local state
 while it waits; and its statistics and random number libraries. The underlying architecture
 is different: the Simulation Collection implements processes with Scheme continuations,
