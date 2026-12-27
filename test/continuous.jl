@@ -294,6 +294,7 @@ end
 # The ingot of the furnace model: heats from 150 toward 1500 until target
 @process ingot(name, target) begin
     T = Variable(150.0; continuous = true)
+    CVARS[name] = T
     @work_continuously until T[] >= target begin
         T.dt = (1500.0 - T[]) * 0.12
     end
@@ -577,5 +578,212 @@ end
         times = [r[2] for r in CLOG]
         @test issorted(times)
         @test all(t -> isapprox(t, ingot_time(900.0); atol = 1e-6), times)
+    end
+end
+
+# Processes and events for "Control of continuous processes"
+const NOTICES = Dict{Symbol, Any}()     # notices of interrupted processes, by name
+
+# An ingot that heats in a pit, which it gives back when it ends
+@process pit_ingot(pits, name, target) begin
+    @with_resource pits begin
+        T = Variable(150.0; continuous = true)
+        CVARS[name] = T
+        @work_continuously until T[] >= target begin
+            T.dt = (1500.0 - T[]) * 0.12
+        end
+        push!(CLOG, (name, current_time(), T[]))
+    end
+end
+
+@event cancel_it(p) begin
+    push!(CLOG, (:cancelled, cancel(p)))
+end
+
+@event interrupt_it(name, p) begin
+    notice = interrupt(p)
+    NOTICES[name] = notice
+    push!(CLOG, (:interrupted, current_time(), p.state, notice.time, CVARS[name][]))
+end
+
+@event resume_it(name, p) begin
+    resume(p, NOTICES[name])
+end
+
+@event reschedule(p) begin
+    push!(CLOG, (:schedule, caught(() -> @schedule now p)))
+    push!(CLOG, (:resume, caught(() -> resume(p, p.notice))))
+end
+
+@event stop_now() begin
+    stop_simulation()
+end
+
+# Decays from 1 until it reaches target
+@process decay_to(name, target) begin
+    v = Variable(1.0; continuous = true)
+    CVARS[name] = v
+    @work_continuously until v[] <= target begin
+        v.dt = -v[]
+    end
+    push!(CLOG, (name, current_time(), v[]))
+end
+
+@event inner_run() begin
+    @simulation begin
+        @schedule at 0.0 ingot(:inner, 900.0)
+        start_simulation()
+        push!(CLOG, (:inner_continuous, EventLoom.current_simulation().continuous !== nothing))
+    end
+end
+
+# Fail in the derivative body, or the condition, once t > 1
+@process failing(in_condition) begin
+    v = Variable(1.0; continuous = true)
+    late() = current_time() > 1 && throw(DomainError(current_time(), "too late"))
+    try
+        @work_continuously until (in_condition && late(); v[] <= 0.01) begin
+            in_condition || late()
+            v.dt = -v[]
+        end
+    finally
+        push!(CLOG, :finally)
+    end
+end
+
+"The time of the crossing of `name` in `CLOG`."
+crossing_time(name) = only(r[2] for r in CLOG if r[1] === name)
+
+@testset "Control of continuous processes" begin
+    @testset "cancel gives back the resource, and others carry on" begin
+        pits = Resource(2, "pits")
+        local p
+        run_model() do
+            p = pit_ingot(pits, :a, 900.0)
+            @schedule at 0.0 p
+            @schedule at 0.0 ingot(:b, 900.0)
+            @schedule at 1.0 cancel_it(p)
+            start_simulation()
+        end
+        @test pits.available[] == pits.units
+        @test p.state === :terminated
+        @test (:cancelled, true) in CLOG
+        @test !any(r -> r[1] === :a, CLOG)
+        @test crossing_time(:b) ≈ ingot_time(900.0) atol = 1e-6
+    end
+
+    @testset "interrupt holds the value, and resume carries on" begin
+        local p
+        run_model() do
+            p = ingot(:a, 900.0)
+            @schedule at 0.0 p
+            @schedule at 1.0 interrupt_it(:a, p)
+            @schedule at 2.0 record(:a)
+            @schedule at 3.0 record(:a)
+            @schedule at 3.0 resume_it(:a, p)
+            start_simulation()
+        end
+        (_, t, state, time, value) = CLOG[1]
+        @test (t, state, time) == (1.0, :interrupted, 0.0)
+        @test value ≈ 1500 - 1350 * exp(-0.12) atol = 1e-6
+        @test CLOG[2] == (:a, 2.0, value)
+        @test CLOG[3] == (:a, 3.0, value)
+        @test length(CLOG) == 4 && CLOG[4][1] === :a
+        @test CLOG[4][2] ≈ ingot_time(900.0) + 2.0 atol = 1e-6
+        @test p.state === :terminated
+    end
+
+    @testset "a process working continuously can't be scheduled or resumed" begin
+        run_model() do
+            p = ingot(:a, 900.0)
+            @schedule at 0.0 p
+            @schedule at 1.0 reschedule(p)
+            start_simulation()
+        end
+        for name in (:schedule, :resume)
+            (_, err), = filter(r -> r[1] === name, CLOG)
+            @test err isa ArgumentError && occursin("continuously", err.msg)
+        end
+        @test crossing_time(:a) ≈ ingot_time(900.0) atol = 1e-6
+    end
+
+    # The crossing time of an uninterrupted run
+    run_model() do
+        @schedule at 0.0 decay_to(:d, 0.1)
+        start_simulation()
+    end
+    whole = crossing_time(:d)
+    @test whole ≈ log(10) atol = 1e-5
+
+    @testset "until, then another run, carries on integrating" begin
+        local at_one
+        run_model() do
+            @schedule at 0.0 decay_to(:d, 0.1)
+            start_simulation(until = 1.0)
+            at_one = CVARS[:d][]
+            start_simulation()
+        end
+        @test at_one ≈ exp(-1) atol = 1e-6
+        @test crossing_time(:d) ≈ whole atol = 1e-6
+    end
+
+    @testset "stop_simulation, then another run, carries on integrating" begin
+        local at_two
+        run_model() do
+            @schedule at 0.0 decay_to(:d, 0.1)
+            @schedule at 2.0 stop_now()
+            start_simulation()
+            at_two = (current_time(), CVARS[:d][])
+            start_simulation()
+        end
+        @test at_two[1] == 2.0
+        @test at_two[2] ≈ exp(-2) atol = 1e-6
+        @test crossing_time(:d) ≈ whole atol = 1e-6
+    end
+
+    @testset "a value set by an event is a sudden change" begin
+        run_model() do
+            @schedule at 0.0 decaying(:d)
+            @schedule at 1.0 set_value(:d, 1.0)
+            @schedule at 2.0 record(:d)
+            @schedule at 3.0 record(:d)
+            start_simulation(until = 4.0)
+        end
+        records = filter(r -> length(r) == 3, CLOG)
+        @test [r[2] for r in records] == [2.0, 3.0]
+        @test records[1][3] ≈ exp(-1) atol = 1e-6
+        @test records[2][3] ≈ exp(-2) atol = 1e-6
+    end
+
+    @testset "a nested simulation integrates on its own" begin
+        outer = Simulation()
+        empty!(CLOG), empty!(CVARS)
+        @simulation outer begin
+            @schedule at 5.0 inner_run()
+            start_simulation()
+        end
+        @test outer.continuous === nothing
+        @test (:inner_continuous, true) in CLOG
+        @test crossing_time(:inner) ≈ ingot_time(900.0) atol = 1e-6
+    end
+
+    @testset "an error in a derivative or condition fails its process" begin
+        for in_condition in (false, true)
+            err = caught() do
+                run_model() do
+                    @schedule at 0.0 failing(in_condition)
+                    @schedule at 0.0 decaying(:other)
+                    start_simulation()
+                end
+            end
+            @test err isa TaskFailedException
+            pe = err.task.exception
+            @test pe isa EventLoom.ProcessError
+            @test pe.exception isa DomainError
+            @test startswith(pe.process.name, "failing(")
+            @test 0.0 < pe.time <= 1.0
+            @test :finally in CLOG
+            @test pe.process.state === :terminated
+        end
     end
 end

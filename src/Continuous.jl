@@ -27,6 +27,46 @@ struct Integration
 end
 
 """
+    _ContinuousFailure(exception, backtrace)
+
+An exception that the derivative body or condition of a process working continuously
+threw, with its backtrace. It is thrown in the process, in `@work_continuously`, and the
+process then fails with a [`ProcessError`](@ref) holding the original exception.
+"""
+struct _ContinuousFailure <: Exception
+    exception::Any
+    backtrace::Any
+end
+
+"A failure of `process`, thrown out of the integration to [`_advance!`](@ref)."
+struct _Failing <: Exception
+    process::Process
+    failure::_ContinuousFailure
+end
+
+# Call the derivative body or the condition of `integration`: an exception that escapes
+# is a failure of its process
+function _derive(integration::Integration)
+    try
+        integration.derivative()
+    catch e
+        _failing(integration, e)
+    end
+    return nothing
+end
+
+function _holds(integration::Integration)
+    try
+        return integration.condition()::Bool
+    catch e
+        _failing(integration, e)
+    end
+end
+
+@noinline _failing(integration::Integration, e) =
+    throw(_Failing(integration.process, _ContinuousFailure(e, catch_backtrace())))
+
+"""
     ContinuousState()
 
 The continuous part of a [`Simulation`](@ref).
@@ -46,10 +86,13 @@ The continuous part of a [`Simulation`](@ref).
 - `max_step::Float64`: the longest step
 - `evaluating::Bool`: true while the derivatives are being evaluated, the only time they
   can be set
+- `failures::IdDict{Process, _ContinuousFailure}`: the exceptions thrown by the
+  derivative bodies or conditions of processes, to be thrown in them when they run
 """
 mutable struct ContinuousState
     const active::Vector{Integration}
     const owned::IdDict{Process, Vector{Variable{Float64}}}
+    const failures::IdDict{Process, _ContinuousFailure}
     const vars::Vector{Variable{Float64}}
     const y::Vector{Float64}
     const dydt::Vector{Float64}
@@ -61,8 +104,8 @@ mutable struct ContinuousState
 
     ContinuousState() =
         new(Integration[], IdDict{Process, Vector{Variable{Float64}}}(),
-            Variable{Float64}[], Float64[], Float64[], RKF45(0), 1e-6, nothing, Inf,
-            false)
+            IdDict{Process, _ContinuousFailure}(), Variable{Float64}[], Float64[],
+            Float64[], RKF45(0), 1e-6, nothing, Inf, false)
 end
 
 "Return the continuous state of `sim`, which is created on first use."
@@ -84,6 +127,38 @@ function _check_continuous(T::Type, data)
     (isnothing(sim) || isnothing(sim.process)) &&
         throw(ArgumentError("a continuous variable belongs to a process: create it " *
                             "within a process"))
+    return nothing
+end
+
+"""
+    _integrating(sim::Simulation, process::Process) -> Bool
+
+Return whether `process` is working continuously in `sim`.
+"""
+_integrating(sim::Simulation, process::Process) =
+    !isnothing(sim.continuous) &&
+    any(integration -> integration.process === process,
+        (sim.continuous::ContinuousState).active)
+
+"""
+    _leave_continuous!(sim::Simulation, process::Process)
+
+Take `process` out of the processes working continuously in `sim`, if it is one, and
+take its variables out of the state vector.
+"""
+function _leave_continuous!(sim::Simulation, process::Process)
+    cs = sim.continuous::ContinuousState
+    i = findfirst(integration -> integration.process === process, cs.active)
+    isnothing(i) && return nothing
+    deleteat!(cs.active, i)
+    _leave_state_vector!(cs, process)
+    return nothing
+end
+
+"Give the variables of `process` index 0: they are not in the state vector."
+function _leave_state_vector!(cs::ContinuousState, process::Process)
+    owned = get(cs.owned, process, nothing)
+    isnothing(owned) || foreach(v -> setfield!(v, :index, 0), owned)
     return nothing
 end
 
@@ -135,6 +210,11 @@ any variable with `v[]`, including those of other processes, and `current_time()
 variable whose derivative `body` doesn't set has derivative 0. The process's state is
 `:working`.
 
+An exception thrown by `body` or `condition` is thrown in the process, here, so its
+`finally` blocks run, and the run stops with a [`ProcessError`](@ref). The process can be
+interrupted, resumed and cancelled (see [`interrupt`](@ref) and [`cancel`](@ref)), but
+not scheduled.
+
 The integration's step sizes and tolerances are set with [`integration!`](@ref).
 
 # Example
@@ -171,10 +251,15 @@ Work continuously in the current process until `condition()` holds (see
 """
 function _work_continuously(derivative::Function, condition::Union{Nothing, Function})
     process = _own_process("@work_continuously")
-    !isnothing(condition) && condition() && return nothing
-    push!(_continuous(_sim()).active, Integration(process, derivative, condition))
-    process_state!(process, :working)
-    _pause!(process)
+    # Woken with the condition false, it was interrupted and resumed: it carries on
+    while isnothing(condition) || !condition()
+        cs = _continuous(_sim())
+        push!(cs.active, Integration(process, derivative, condition))
+        process_state!(process, :working)
+        _pause!(process)
+        failure = pop!(cs.failures, process, nothing)
+        isnothing(failure) || throw(failure)
+    end
     return nothing
 end
 
@@ -271,7 +356,7 @@ function (d::Derivatives)(dydt::Vector{Float64}, t::Float64, y::Vector{Float64})
     cs.evaluating = true
     try
         for integration in cs.active
-            integration.derivative()
+            _derive(integration)
         end
     finally
         cs.evaluating = false
@@ -314,56 +399,70 @@ working continuously holds at the end of a step, the step is redone to the time 
 first one becomes true (see `_crossing`); the processes whose conditions hold then are
 scheduled now, and it returns. If any holds before the first step, they are scheduled
 now at once.
+
+If the derivative body or condition of a process throws, the variables and time go back
+to the last accepted ones, the process leaves the integration, and it is scheduled
+immediately, to fail where it is paused (see [`_ContinuousFailure`](@ref)); it returns.
 """
 function _advance!(sim::Simulation, t_end::Float64)
     cs = sim.continuous::ContinuousState
     _rebuild!(cs)
-    _wake_finished!(sim, cs) && return nothing  # an event may have made one hold
     (; vars, y, w) = cs
-    f! = Derivatives(sim, cs)
-    t = sim.time
-    floor = 0.0         # the shortest step, just after a crossing not yet caught
-    while t < t_end
-        fixed = cs.step
-        h = max(min(isnothing(fixed) ? cs.h : fixed, cs.max_step), floor)
-        # The last step lands on t_end, also when rounding leaves it a little short
-        last = t_end - t <= h * (1 + 1e-9)
-        last && (h = t_end - t)
-        ratio = rkf45_step!(f!, w, t, y, h)
-        _try!(sim, cs, t, y)        # the accepted values and time again
-        if isnothing(fixed)
-            isfinite(ratio) ||
-                _integration_failed(t, "a derivative is not finite, or the error " *
-                                       "can't be within a tolerance of 0")
-            next = next_step(h, ratio)
-            if ratio > 1 && h > floor   # a step at the floor is accepted
-                next < _min_step(t) &&
-                    _integration_failed(t, "the step size fell below $(_min_step(t))")
-                cs.h = next
-                continue
+    t = sim.time        # the time of the accepted values, y
+    try
+        _wake_finished!(sim, cs) && return nothing  # an event may have made one hold
+        f! = Derivatives(sim, cs)
+        floor = 0.0     # the shortest step, just after a crossing not yet caught
+        while t < t_end
+            fixed = cs.step
+            h = max(min(isnothing(fixed) ? cs.h : fixed, cs.max_step), floor)
+            # The last step lands on t_end, also when rounding leaves it short
+            last = t_end - t <= h * (1 + 1e-9)
+            last && (h = t_end - t)
+            ratio = rkf45_step!(f!, w, t, y, h)
+            _try!(sim, cs, t, y)        # the accepted values and time again
+            if isnothing(fixed)
+                isfinite(ratio) ||
+                    _integration_failed(t, "a derivative is not finite, or the error " *
+                                           "can't be within a tolerance of 0")
+                next = next_step(h, ratio)
+                if ratio > 1 && h > floor   # a step at the floor is accepted
+                    next < _min_step(t) &&
+                        _integration_failed(t, "the step size fell below " *
+                                               "$(_min_step(t))")
+                    cs.h = next
+                    continue
+                end
+                # A step shortened to land on t_end says little about the next one
+                cs.h = last ? max(cs.h, next) : next
             end
-            # A step shortened to land on t_end says little about the next one
-            cs.h = last ? max(cs.h, next) : next
-        end
-        all(isfinite, w.ynew) || _integration_failed(t, "a value is not finite")
-        t1 = last ? t_end : t + h
-        floor = 0.0
-        crossed = _holds_at!(sim, cs, t1, w.ynew)
-        if crossed
-            t1, floor = _crossing(sim, cs, f!, t, t1)
-            # Redo the step to the crossing, accepted whatever its error
-            rkf45_step!(f!, w, t, y, t1 - t)
             all(isfinite, w.ynew) || _integration_failed(t, "a value is not finite")
+            t1 = last ? t_end : t + h
+            floor = 0.0
+            crossed = _holds_at!(sim, cs, t1, w.ynew)
+            if crossed
+                t1, floor = _crossing(sim, cs, f!, t, t1)
+                # Redo the step to the crossing, accepted whatever its error
+                rkf45_step!(f!, w, t, y, t1 - t)
+                all(isfinite, w.ynew) || _integration_failed(t, "a value is not finite")
+            end
+            _try!(sim, cs, t, y)
+            t = t1
+            sim.time = t
+            for i in eachindex(vars)
+                vars[i].value = w.ynew[i]   # recorded: the old value lasted the step
+            end
+            copyto!(y, w.ynew)
+            # If none holds on the redone step, the next step catches it
+            crossed && _wake_finished!(sim, cs) && return nothing
         end
+    catch e
+        e isa _Failing || rethrow()
+        # Back to the accepted values; the process runs next, and fails
         _try!(sim, cs, t, y)
-        t = t1
-        sim.time = t
-        for i in eachindex(vars)
-            vars[i].value = w.ynew[i]       # recorded: the old value lasted the step
-        end
-        copyto!(y, w.ynew)
-        # If none holds on the redone step, the next step catches it
-        crossed && _wake_finished!(sim, cs) && return nothing
+        _leave_continuous!(sim, e.process)
+        cs.failures[e.process] = e.failure
+        schedule_immediate(sim, e.process.notice)
     end
     return nothing
 end
@@ -407,21 +506,17 @@ the order they started working continuously. Return whether there were any.
 function _wake_finished!(sim::Simulation, cs::ContinuousState)
     active = cs.active
     finished = nothing          # allocated only when a process finishes
-    i = 1
-    while i <= length(active)
-        integration = active[i]
+    # Every condition first, so one that throws leaves the set as it was
+    for integration in active
         if _finished(integration)
-            deleteat!(active, i)
             isnothing(finished) && (finished = Integration[])
             push!(finished, integration)
-        else
-            i += 1
         end
     end
     isnothing(finished) && return false
+    filter!(integration -> !any(x -> x === integration, finished), active)
     for integration in finished
-        owned = get(cs.owned, integration.process, nothing)
-        isnothing(owned) || foreach(v -> setfield!(v, :index, 0), owned)
+        _leave_state_vector!(cs, integration.process)
     end
     for integration in finished
         schedule_now(sim, integration.process.notice)
@@ -430,7 +525,8 @@ function _wake_finished!(sim::Simulation, cs::ContinuousState)
 end
 
 _finished(integration::Integration) =
-    !isnothing(integration.condition) && integration.condition()::Bool
+    !isnothing(integration.condition) &&
+    _holds(integration)
 
 "Return whether any process working continuously in `cs` has a condition."
 _has_condition(cs::ContinuousState) =

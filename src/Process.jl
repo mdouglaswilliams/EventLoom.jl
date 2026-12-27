@@ -276,6 +276,9 @@ macro process(sig, body)
                         catch e
                             if e isa StopSimulation
                                 _stopped!(e)
+                            elseif e isa _ContinuousFailure
+                                # Thrown by its derivative body or condition
+                                _failed!(e.exception, e.backtrace)
                             elseif !(e isa CancelProcess)
                                 # start_simulation throws it as a ProcessError
                                 _failed!(e, catch_backtrace())

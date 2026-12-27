@@ -27,14 +27,18 @@ end
     _check_schedulable(sim::Simulation, element)
 
 Throw an `ArgumentError` if `element` is a process that can't be scheduled: one
-that has terminated, whose task can't run again, or one that is already on one
-of the simulation's event lists. Events can always be scheduled.
+that has terminated, whose task can't run again, one that is already on one
+of the simulation's event lists, or one working continuously. Events can always
+be scheduled.
 """
 function _check_schedulable(sim::Simulation, process::Process)
     process.state === :terminated &&
         throw(ArgumentError("$process has terminated, so it can't be scheduled again"))
     process.scheduled_in === sim &&
         throw(ArgumentError("$process is already scheduled"))
+    _integrating(sim, process) &&
+        throw(ArgumentError("$process is working continuously, so it can't be " *
+                            "scheduled"))
     return nothing
 end
 _check_schedulable(::Simulation, _) = nothing     # events can be scheduled freely
@@ -585,8 +589,12 @@ Interrupt the execution of a waiting process and return its notice, to pass to
   the notice's `time` is 0. Resumed, it waits again, and takes at once a
   message that arrived meanwhile. Messages sent to it while it is interrupted
   stay in its queue.
+- A process working continuously (see [`@work_continuously`](@ref)) stops
+  integrating, and its variables keep their values. The notice's `time` is 0.
+  Resumed, it carries on working continuously from those values, until its
+  condition holds.
 
-Throws an `ArgumentError` for a process that is doing neither.
+Throws an `ArgumentError` for a process that is doing none of these.
 """
 function interrupt(process::Process)
     sim = _sim()
@@ -601,10 +609,14 @@ function interrupt(process::Process)
     elseif process.state === :accepting && isnothing(process.scheduled_in)
         notice = process.notice
         notice.time = 0.0
+    elseif _integrating(sim, process)
+        _leave_continuous!(sim, process)
+        notice = process.notice
+        notice.time = 0.0
     else
         throw(ArgumentError("$process is not waiting on the future event " *
-                            "list, for a resource or for a message, so it " *
-                            "can't be interrupted"))
+                            "list, for a resource or for a message, or " *
+                            "working continuously, so it can't be interrupted"))
     end
     process_state!(process, :interrupted)
     return notice
@@ -715,6 +727,8 @@ function _stop_waiting!(sim::Simulation, process::Process)
         filter!(queued -> queued !== message, callee.queue)
     elseif process.state === :delayed
         _leave_queue!(sim, process; abandon = true)
+    elseif _integrating(sim, process)
+        _leave_continuous!(sim, process)
     end
     _abandon_interrupted!(sim, process)
     process.sending = nothing
