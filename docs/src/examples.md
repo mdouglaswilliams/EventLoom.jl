@@ -30,6 +30,12 @@ Here is Interacting-Particles.jl running, recorded from one run with its seed,
 
 ![Particles that attract each other, drawn as they move](figures/interacting-particles.gif)
 
+And here is Ingot-Furnace-Model-3-Graphical.jl, recorded from one run with its
+seed, at the window's speed: every 100th ingot's temperature appears as it
+leaves, and the report and plots at the end of the run:
+
+![The ingot furnace window: progress, ingot temperatures, and the report and plots at the end](figures/ingot-furnace.gif)
+
 The first four bank models follow the process-based, event-based and
 activity-based approaches, and a mix of processes and events, described in
 [Approaches to discrete-event simulation](background.md#Approaches-to-discrete-event-simulation).
