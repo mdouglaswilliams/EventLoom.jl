@@ -275,3 +275,14 @@ makes its temperature variable with `history = true`.
 - The exact step-size controller details and crossing tolerance, within the
   above.
 - How the manual page is organized, and its examples.
+
+## Addendum: `@when` during integration (approved 2026-12-27)
+
+The `@when` conditions of waiting activities join the conditions watched while
+variables are integrated: after each step they are checked with the processes'
+conditions, and the crossing is found the same way. The integration then stops
+there and the main loop starts the activity. An error or `stop_simulation` from
+such a condition acts as between events. With no events, no `until` time and no
+process condition, integration carries on while an activity waits (the user's
+choice), so a condition that can't become true runs for ever; the manual says
+to give such a model an `until` time. `@select` guards are unchanged.

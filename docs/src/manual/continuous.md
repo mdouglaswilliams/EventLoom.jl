@@ -78,18 +78,19 @@ Without a condition, the process works continuously for ever:
 end
 ```
 
-With no events left, no condition to wait for and no `until` time, the run ends.
-With `until` (see [`start_simulation`](@ref)), integration carries on to that
-time. A condition that never becomes true keeps a run with no `until` going for
-ever.
+The `@when` condition of a [waiting
+activity](activities.md#Waiting-for-a-condition) is watched in the same way: the
+activity starts at the time its condition becomes true, found as for `until`.
+The guards of [`@select`](@ref) aren't: they are checked only once, when the
+process reaches it (see [Choosing between
+messages](messages.md#Choosing-between-messages)).
 
-Only the condition of `@work_continuously` is watched while variables are
-integrated. `@when` conditions aren't. A [waiting
-activity](activities.md#Waiting-for-a-condition)'s condition is checked only at
-discrete events, and the guards of [`@select`](@ref) only once, when the process
-reaches it (see [Choosing between messages](messages.md#Choosing-between-messages)).
-So a process that must react when a continuous variable crosses a level should
-use `@work_continuously until` with that condition.
+With no events left, no condition to wait for, no waiting activity and no
+`until` time, the run ends. With `until` (see [`start_simulation`](@ref)),
+integration carries on to that time. A condition that never becomes true keeps
+a run with no `until` going for ever. That includes a `@when` condition that
+only depends on variables that aren't continuous, so give such a model an
+`until` time.
 
 ## The body and the condition
 

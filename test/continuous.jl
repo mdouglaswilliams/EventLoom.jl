@@ -909,3 +909,84 @@ crossing_time(name) = only(r[2] for r in CLOG if r[1] === name)
         end
     end
 end
+
+# A heater whose temperature rises at 1 a unit of time, with or without a condition
+const HEAT = Ref{Any}(nothing)
+const STARTED = Float64[]
+
+@process heater(limit) begin
+    v = Variable(0.0; continuous = true)
+    HEAT[] = v
+    if isnothing(limit)
+        @work_continuously begin
+            v.dt = 1.0
+        end
+    else
+        @work_continuously until v[] >= limit begin
+            v.dt = 1.0
+        end
+    end
+end
+
+@activity warm(level) begin
+    @when !isnothing(HEAT[]) && HEAT[][] >= level
+    @start push!(STARTED, current_time())
+    @duration 0.0
+end
+
+@activity odd() begin
+    @when !isnothing(HEAT[]) && (HEAT[][] >= 3.0 ? :yes : false)
+    @duration 0.0
+end
+
+@testset "@when during integration" begin
+    function when_model(f)
+        HEAT[] = nothing
+        empty!(STARTED)
+        @simulation f()
+    end
+
+    @testset "an activity starts when its condition becomes true" begin
+        when_model() do
+            @schedule at 0.0 heater(10.0)
+            @schedule at 0.0 warm(5.0)
+            start_simulation()
+        end
+        @test length(STARTED) == 1
+        @test STARTED[1] ≈ 5.0 atol = 1e-6
+    end
+
+    @testset "several activities start in time order" begin
+        when_model() do
+            @schedule at 0.0 heater(10.0)
+            @schedule at 0.0 warm(7.5)
+            @schedule at 0.0 warm(2.5)
+            start_simulation()
+        end
+        @test STARTED ≈ [2.5, 7.5] atol = 1e-6
+    end
+
+    @testset "integration carries on for a waiting activity" begin
+        t = when_model() do
+            @schedule at 0.0 heater(nothing)
+            @schedule at 0.0 warm(4.0)
+            start_simulation()
+            current_time()
+        end
+        @test STARTED ≈ [4.0] atol = 1e-6
+        @test t ≈ 4.0 atol = 1e-6    # then nothing is left to wait for
+    end
+
+    @testset "a condition that isn't true or false stops the run" begin
+        # Only integration takes the heater to 3, where the condition gives :yes
+        err = caught() do
+            when_model() do
+                @schedule at 0.0 heater(nothing)
+                @schedule at 0.0 odd()
+                start_simulation()
+            end
+        end
+        @test err isa TaskFailedException
+        @test occursin("must be true or false, got yes", sprint(showerror, err))
+    end
+end

@@ -475,14 +475,14 @@ function _run!(sim::Simulation, until::Float64)
             end
         end
         # Once nothing is due now, integrate the processes working continuously
-        # up to the next event, or until; with nothing to wait for and none that
-        # can finish, the run ends
+        # up to the next event, or until; with nothing to wait for, no process that
+        # can finish and no activity waiting for a condition, the run ends
         if !isnothing(sim.continuous) && isempty(sim.now_event_list) &&
            !isempty((sim.continuous::ContinuousState).active)
             t_end = min(_next_time(sim.future_event_list), until)
             if t_end > sim.time
                 t_end == Inf && !_has_condition(sim.continuous::ContinuousState) &&
-                    break
+                    isempty(sim.waiting_activities) && break
                 try
                     _advance!(sim, t_end)
                 catch e
