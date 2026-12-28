@@ -12,7 +12,7 @@
 #
 # | Parameter | Value |
 # |---|---|
-# | Particles | 20 to 40, chosen at random for each run |
+# | Particles | 20 to 39, chosen at random for each run |
 # | Lifetime of a particle | Uniform on [0, `P_LIFE`], `P_LIFE = 5000.0` |
 # | Initial position | Uniform on [-1000, 1000] in x and in y |
 # | Initial velocity | Uniform on [-1, 1] in x and in y |
@@ -46,8 +46,9 @@
 #
 # ## Running it
 #
-# The example needs GLMakie, which needs OpenGL. From the repository's root
-# folder, in the package REPL (type `]`):
+# The example needs GLMakie (tested with GLMakie 0.13), which needs OpenGL 3.3
+# and a display. From the repository's root folder, in the package REPL (type
+# `]`):
 #
 # ```
 # pkg> activate --temp
@@ -62,7 +63,9 @@
 # ```
 #
 # and click **Run**. Run as a script, `julia examples/Interacting-Particles.jl`,
-# it keeps the window open until you close it.
+# it keeps the window open until you close it. While a run is going, it is the
+# current simulation, so another `@simulation` at the prompt has to wait until
+# it ends.
 #
 # Where the environment variable `CI` is `true`, as in continuous integration,
 # there is no window: it runs one simulation, with a fixed seed, and prints a
@@ -78,7 +81,7 @@ end
 
 const F = 100.0                    # force constant
 const P_LIFE = 5000.0              # longest lifetime of a particle
-const N_MIN, N_MAX = 20, 40        # fewest and most particles
+const N_MIN, N_MAX = 20, 40        # particles: N_MIN to N_MAX - 1
 const X_MIN, X_MAX = -1000.0, 1000.0
 const Y_MIN, Y_MAX = -1000.0, 1000.0
 const V_MIN, V_MAX = -1.0, 1.0
@@ -150,8 +153,8 @@ function run_simulation(n::Int; monitor = nothing)
     end
 end
 
-"The number of particles for a run: 20 to 40."
-particles() = rand(N_MIN:N_MAX)
+"The number of particles for a run: 20 to 39, as in Racket."
+particles() = rand(N_MIN:N_MAX-1)
 
 # The window
 
@@ -218,6 +221,7 @@ function show_window()
         end
         @async try
             t = run_simulation(n; monitor)
+            isopen(screen) || return nothing    # closed: nothing to show
             draw!()
             when = round(t, digits = 1)
             status.text[] = DEAD[] == n ? "$n particles, the last died at time $when" :

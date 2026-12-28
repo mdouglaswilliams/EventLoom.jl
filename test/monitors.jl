@@ -20,6 +20,12 @@ end
     end
 end
 
+"A monitor that is a callable object: it counts its calls."
+struct Counter
+    n::Base.RefValue{Int}
+end
+(c::Counter)() = (c.n[] += 1; nothing)
+
 "Return the exception `f()` throws, or `nothing`."
 mcaught(f) =
     try
@@ -157,6 +163,46 @@ end
             start_simulation()
         end
         @test MTIMES == [1.0]
+    end
+
+    @testset "an event scheduled by a monitor during integration" begin
+        # The clock must never go back: the event runs at 1.2, after the steps to it
+        scheduled = Ref(false)
+        monitored() do
+            integration!(step = 0.5)
+            monitor!() do
+                record_time()
+                if !scheduled[] && current_time() >= 1.0
+                    scheduled[] = true
+                    @schedule at 1.2 mtick()
+                end
+            end
+            @schedule at 0.0 mheater()
+            @schedule at 5.0 mtick()
+            start_simulation()
+        end
+        @test issorted(MTIMES)
+        @test 1.2 in MTIMES
+    end
+
+    @testset "called when the clock moves to until" begin
+        monitored() do
+            monitor!(record_time)
+            @schedule at 1.0 mtick()
+            @schedule at 2.0 mtick()
+            start_simulation(until = 3.5)
+        end
+        @test MTIMES == [1.0, 2.0, 3.5]
+    end
+
+    @testset "a callable object as a monitor" begin
+        counter = Counter(Ref(0))
+        monitored() do
+            monitor!(counter)
+            @schedule at 1.0 mtick()
+            start_simulation()
+        end
+        @test counter.n[] == 1
     end
 
     @testset "monitor! needs a simulation" begin

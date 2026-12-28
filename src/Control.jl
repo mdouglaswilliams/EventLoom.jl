@@ -536,7 +536,10 @@ function _run!(sim::Simulation, until::Float64)
                 throw(err)
             end
         elseif element isa RequestTimer
+            # Nothing in the model has changed yet, so no monitor call
             push!(sim.expired, element)
+            sim.notice = nothing
+            continue
         else
             error("Event is not an Event, Activity or Process")
         end
@@ -544,7 +547,10 @@ function _run!(sim::Simulation, until::Float64)
         sim.process = nothing
         _monitor!(sim)
     end
-    sim.running && until < Inf && (sim.time = until)
+    if sim.running && until < Inf
+        sim.time = until
+        _monitor!(sim)
+    end
     return nothing
 end
 
@@ -552,13 +558,17 @@ end
     monitor!(f)
 
 Set the monitor of the current simulation to the function `f()`, or remove it with
-`monitor!(nothing)`. EventLoom calls the monitor after each event, activity start or
-stop, or stretch of a process that runs, and after each step of the integration of
-continuous variables (see [`@work_continuously`](@ref)), with the clock and the variables
-at that time. A monitor can be set before the run or during it, from an event or a
+`monitor!(nothing)`; `f` can be any function or callable object. EventLoom calls the
+monitor after each event, activity start or stop, or stretch of a process that runs,
+after each step of the integration of continuous variables (see
+[`@work_continuously`](@ref)), and when the clock moves to the `until` time of
+[`start_simulation`](@ref), with the clock and the variables at that time. A monitor can be set before the run or during it, from an event or a
 process; a nested simulation has its own.
 
-A monitor should only look at the model, for example to draw it, not change it.
+A monitor should only look at the model, for example to draw it, not change it. A
+value it sets for a continuous variable while variables are being integrated is
+overwritten by the next step. Anything it schedules runs in time order, as from an
+event.
 [`stop_simulation`](@ref) in a monitor stops the run, and an error in it stops the run
 with that error.
 
@@ -571,7 +581,7 @@ with that error.
 end
 ```
 """
-function monitor!(f::Union{Nothing, Function})
+function monitor!(f)
     _sim().monitor = f
     return nothing
 end
@@ -580,16 +590,17 @@ end
 @inline function _monitor!(sim::Simulation)
     monitor = sim.monitor
     (isnothing(monitor) || !sim.running) && return nothing
-    _call_monitor(monitor)
+    _call_monitor(sim, monitor)
     return nothing
 end
 
-@noinline function _call_monitor(monitor)
+@noinline function _call_monitor(sim::Simulation, monitor)
     try
         monitor()
     catch e
         e isa StopSimulation || rethrow()
-        _stopped!(e)
+        sim.status = e.status
+        sim.running = false
     end
     return nothing
 end

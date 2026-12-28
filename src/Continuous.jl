@@ -514,6 +514,9 @@ function _advance!(sim::Simulation, t_end::Float64)
             copyto!(y, w.ynew)
             _monitor!(sim)
             sim.running || return nothing     # the monitor stopped the run
+            # The monitor scheduled something before t_end: the main loop runs it
+            (isempty(sim.now_event_list) &&
+             _next_time(sim.future_event_list) >= t_end) || return nothing
             # If none holds on the redone step, the next step catches it
             if crossed
                 _wake_finished!(sim, cs) && return nothing

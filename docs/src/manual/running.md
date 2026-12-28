@@ -171,9 +171,11 @@ end
 
 The monitor belongs to the simulation, and can be set or changed from the model
 before the run, or from any event or process during it; `monitor!(nothing)`
-removes it. It should only look at the model, not change it. If it calls
-[`stop_simulation`](@ref), the run stops, as a window being closed might
-require. With no monitor, the run doesn't slow down.
+removes it. It is also called when the clock moves to the `until` time of
+[`start_simulation`](@ref). It should only look at the model, not change it. If
+it calls [`stop_simulation`](@ref), the run stops, as a window being closed
+might require, and an error in it stops the run with that error. With no
+monitor, the run doesn't slow down.
 
 [Interacting-Particles.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Interacting-Particles.jl)
 uses a monitor to draw particles in a GLMakie window as they move.
