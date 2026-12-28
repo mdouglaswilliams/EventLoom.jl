@@ -12,6 +12,9 @@ such as 0.2.0, can break existing models.
   statistics of a continuous variable use the trapezoid rule over each step,
   and a waiting activity starts when its `@when` condition becomes true during
   integration.
+- Monitors: `monitor!(f)` sets a function that the simulation calls after each
+  event, process step and integration step, to watch the run; and the
+  interacting particles example, which draws a live GLMakie window with it.
 
 ## [0.1.0] - 2026-12-14
 
