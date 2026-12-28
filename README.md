@@ -20,6 +20,12 @@ events, such as the temperature of an ingot in a furnace. EventLoom collects
 statistics, such as queue lengths and waiting times, as the simulation runs,
 and a **monitor** can watch the run, for example to draw it in a window.
 
+![Particles that attract each other, drawn as they move](docs/src/figures/interacting-particles.gif)
+
+*[Interacting-Particles.jl](examples/Interacting-Particles.jl): 32 particles
+that attract each other move continuously until each one dies, drawn by a
+monitor in a GLMakie window.*
+
 EventLoom is in early development, and the API may change.
 
 ## Installation
