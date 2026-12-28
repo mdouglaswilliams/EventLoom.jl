@@ -1,6 +1,6 @@
 name = "EventLoom"
 uuid = "c6d6b537-03fe-48ad-a0a6-78d7d5c1ec97"
-version = "0.1.0"
+version = "0.2.0"
 authors = ["M. Douglas Williams and other contributors"]
 
 [deps]

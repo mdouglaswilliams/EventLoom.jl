@@ -5,7 +5,9 @@ Changes that affect models are listed here for each release. The format follows
 [Semantic Versioning](https://semver.org/). Until 1.0.0, a new minor version,
 such as 0.2.0, can break existing models.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-27
+
+Continuous (hybrid) simulation. Models written for 0.1.0 run unchanged.
 
 - Continuous simulation: `Variable(x; continuous = true)`, `@work_continuously`
   and `integration!`, and the ingot furnace examples. The time-weighted
@@ -37,4 +39,5 @@ The first release.
 
 The package was called SimEngine before this release.
 
+[0.2.0]: https://github.com/mdouglaswilliams/EventLoom.jl/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mdouglaswilliams/EventLoom.jl/releases/tag/v0.1.0
