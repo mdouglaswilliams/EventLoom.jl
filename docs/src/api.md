@@ -29,6 +29,7 @@ stop_simulation
 current_time
 current_trace
 current_trace!
+monitor!
 ```
 
 ## Process control

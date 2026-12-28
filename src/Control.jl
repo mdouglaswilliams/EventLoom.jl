@@ -542,8 +542,55 @@ function _run!(sim::Simulation, until::Float64)
         end
         sim.notice = nothing
         sim.process = nothing
+        _monitor!(sim)
     end
     sim.running && until < Inf && (sim.time = until)
+    return nothing
+end
+
+"""
+    monitor!(f)
+
+Set the monitor of the current simulation to the function `f()`, or remove it with
+`monitor!(nothing)`. EventLoom calls the monitor after each event, activity start or
+stop, or stretch of a process that runs, and after each step of the integration of
+continuous variables (see [`@work_continuously`](@ref)), with the clock and the variables
+at that time. A monitor can be set before the run or during it, from an event or a
+process; a nested simulation has its own.
+
+A monitor should only look at the model, for example to draw it, not change it.
+[`stop_simulation`](@ref) in a monitor stops the run, and an error in it stops the run
+with that error.
+
+# Example
+```julia
+@simulation begin
+    monitor!(() -> println("At ", current_time(), " the level is ", level[]))
+    @schedule at 0.0 tank()
+    start_simulation()
+end
+```
+"""
+function monitor!(f::Union{Nothing, Function})
+    _sim().monitor = f
+    return nothing
+end
+
+"Call the monitor of `sim`, if it has one and the run hasn't stopped."
+@inline function _monitor!(sim::Simulation)
+    monitor = sim.monitor
+    (isnothing(monitor) || !sim.running) && return nothing
+    _call_monitor(monitor)
+    return nothing
+end
+
+@noinline function _call_monitor(monitor)
+    try
+        monitor()
+    catch e
+        e isa StopSimulation || rethrow()
+        _stopped!(e)
+    end
     return nothing
 end
 

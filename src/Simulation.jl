@@ -78,6 +78,7 @@ mutable struct Simulation
     started::UInt64
     left::Union{IdDict{Any, Float64}, Nothing}
     continuous::Any                  # a ContinuousState (defined later) or nothing
+    monitor::Any                     # a function called after each step, or nothing
     Simulation() = new(false,                        # running
                        false,                        # trace
                        0.0,                          # time
@@ -96,7 +97,8 @@ mutable struct Simulation
                        Base.IdSet{Any}(),            # processes
                        0,                            # started
                        nothing,                      # left
-                       nothing)                      # continuous
+                       nothing,                      # continuous
+                       nothing)                      # monitor
 end
 
 "Prints the simulation and its time to the IO stream."

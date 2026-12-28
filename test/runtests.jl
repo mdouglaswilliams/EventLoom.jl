@@ -3418,7 +3418,7 @@ end
             "start_simulation", "stop_simulation", "current_time",
             "current_trace", "current_trace!",
             "work", "hold", "suspend", "interrupt", "resume", "cancel",
-            "@work_continuously", "integration!",
+            "@work_continuously", "integration!", "monitor!",
             "@send", "@accept", "@select",
             "waiting_processes", "waiting_activities",
             "Resource", "request", "release",
@@ -3926,3 +3926,4 @@ using Plots
 end
 
 include("continuous.jl")
+include("monitors.jl")

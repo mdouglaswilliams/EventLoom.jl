@@ -152,6 +152,32 @@ end
 
 Tracing can produce a lot of output, so it's off by default.
 
+## Monitoring a run
+
+A monitor is a function that EventLoom calls as the run goes on, to watch it:
+to draw the model, show progress, or check on it. Set one with
+[`monitor!`](@ref). It is called after each event, activity start or stop, or
+stretch of a process that runs, and, in a [continuous
+model](continuous.md), after each integration step:
+
+```@example running
+@simulation begin
+    monitor!(() -> println("  monitor at ", current_time()))
+    @schedule at 0.0 worker()
+    @schedule at 1.0 hello()
+    start_simulation()
+end
+```
+
+The monitor belongs to the simulation, and can be set or changed from the model
+before the run, or from any event or process during it; `monitor!(nothing)`
+removes it. It should only look at the model, not change it. If it calls
+[`stop_simulation`](@ref), the run stops, as a window being closed might
+require. With no monitor, the run doesn't slow down.
+
+[Interacting-Particles.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Interacting-Particles.jl)
+uses a monitor to draw particles in a GLMakie window as they move.
+
 ## Repeatable runs
 
 EventLoom uses no random numbers itself, so a model gives the same results

@@ -512,6 +512,8 @@ function _advance!(sim::Simulation, t_end::Float64)
             t = t1
             sim.time = t
             copyto!(y, w.ynew)
+            _monitor!(sim)
+            sim.running || return nothing     # the monitor stopped the run
             # If none holds on the redone step, the next step catches it
             if crossed
                 _wake_finished!(sim, cs) && return nothing
