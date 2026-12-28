@@ -143,6 +143,45 @@ end
 end
 ```
 
+## Coupled processes
+
+A body can read a variable of another process that works continuously, and the
+two are integrated together. Here a stove heats up towards 250 degrees, and a
+pot of water on it heats at a rate that depends on how much hotter the stove is.
+The stove makes its variable and starts the pot with it:
+
+```@example continuous
+@process pot(stove) begin
+    water = Variable(20.0; continuous = true)
+    @work_continuously until water[] >= 100.0 begin
+        water.dt = 0.05 * (stove[] - water[])
+    end
+    println("Boiling at ", round(current_time(), digits = 2),
+            " minutes, with the stove at ", round(stove[], digits = 1), " degrees")
+    stop_simulation()
+end
+
+@process stove() begin
+    plate = Variable(20.0; continuous = true)
+    @schedule now pot(plate)
+    @work_continuously begin
+        plate.dt = 0.2 * (250.0 - plate[])
+    end
+end
+
+@simulation begin
+    @schedule at 0.0 stove()
+    start_simulation()
+end
+```
+
+The stove works continuously for ever, so the pot stops the run. Without
+[`stop_simulation`](@ref), or an `until` time, the run would never end. A model
+whose processes start at different times can keep the shared variable in a
+global, as
+[Ingot-Furnace-Model-3.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-3.jl)
+does.
+
 ## Interrupting and cancelling
 
 While it works continuously, a process has the state `:working`.
@@ -164,7 +203,7 @@ run.
 
 | Keyword | Default | Meaning |
 |:--------|:--------|:--------|
-| `step` | `nothing` | A number makes every step that size, instead of adaptive steps |
+| `step` | `nothing` | A number makes every step that size, or `max_step` if that is shorter, instead of adaptive steps |
 | `max_step` | `Inf` | The longest step |
 | `abstol` | `1e-6` | The absolute error allowed in a step |
 | `reltol` | `0.0` | The relative error allowed in a step |
@@ -191,8 +230,20 @@ and the exact mean is 59.91. A shorter `max_step` helps both:
 end
 ```
 
-## Example
+## Examples
 
-[Ingot-Furnace-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model.jl)
-has ingots arriving at a furnace with seven pits. Each one heats continuously
-until it reaches its final temperature.
+The repository has six continuous models (see [Examples](../examples.md)):
+
+- [Ingot-Furnace-Model.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model.jl)
+  has ingots arriving at a furnace with seven pits. Each one heats continuously
+  until it reaches its final temperature.
+- [Ingot-Furnace-Model-2a.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-2a.jl)
+  and [Ingot-Furnace-Model-2b.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-2b.jl)
+  integrate the same model with fixed steps, and with adaptive steps of at most
+  a minute.
+- [Ingot-Furnace-Model-3.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-3.jl)
+  has a furnace that heats up, as in [Coupled processes](#Coupled-processes), and
+  [Ingot-Furnace-Model-3-Graphical.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-3-Graphical.jl)
+  runs it from a window.
+- [Interacting-Particles.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Interacting-Particles.jl)
+  has particles that attract each other, drawn in a window as they move.

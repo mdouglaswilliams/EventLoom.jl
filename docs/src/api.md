@@ -75,6 +75,7 @@ decrement!
 print_stats
 reset_stats!
 plot_history
+history_data
 ```
 
 ## Continuous models

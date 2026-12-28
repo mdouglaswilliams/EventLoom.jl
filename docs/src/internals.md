@@ -58,3 +58,36 @@ CallName
 simulation
 current_simulation
 ```
+
+
+## Continuous simulation
+
+A simulation that has processes working continuously keeps a
+[`ContinuousState`](@ref): each process's [`Integration`](@ref), and a state
+vector of all their continuous variables, rebuilt by [`_rebuild!`](@ref) when a
+process starts or stops working continuously. Between events, [`_advance!`](@ref)
+integrates the state vector with [`RKF45`](@ref) steps. After each accepted
+step, it records the variables' values at the middle of the step, calls the
+monitor, and checks the conditions; when one has become true, [`_crossing`](@ref)
+finds the time within the step by bisection on a [`hermite!`](@ref)
+interpolation, the step is redone to that time, and
+[`_wake_finished!`](@ref) schedules the processes whose conditions hold to
+continue. While the integrator tries steps, the clock and the variables hold
+trial values, and nothing is recorded. An exception from a derivative body or a
+condition is kept as a [`_ContinuousFailure`](@ref) and thrown in its process.
+
+```@docs
+ContinuousState
+Integration
+RKF45
+rkf45_step!
+next_step
+hermite!
+_rebuild!
+_advance!
+_crossing
+_wake_finished!
+_ContinuousFailure
+_monitor!
+```
+\n

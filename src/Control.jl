@@ -171,9 +171,10 @@ _schedulable(x) =
     @schedule immediate <expr>
 
 Schedule an event, activity or process, the value of `expr`, to run at the
-current time.
-`now` runs it after everything already due now, and `immediate` runs it before
-them. See `@schedule at` below for the order of ties.
+current time. Both put it on the now event list, which runs before anything
+else due at the current time that was scheduled with `at` or `in`. `now` puts it
+at the end of the now list, after everything already scheduled `now` or
+`immediate`, and `immediate` at the front, before all of them.
 
 Scheduling a process that has suspended itself (see [`suspend`](@ref)) wakes
 it. A process that has terminated, is already scheduled, or is waiting for a
@@ -216,7 +217,9 @@ end
 Schedule an event, activity or process, the value of `expr`, to run at time `time`, or
 `delta` time units from now. The time can't be earlier than the current time.
 Something scheduled for `Inf` never runs.
-Things scheduled for the same time run in the order they were scheduled.
+Things scheduled with `at` or `in` for the same time run in the order they were
+scheduled. Something scheduled `now` or `immediate` at that time runs before
+those of them that haven't run yet.
 
 Calling an event or process function, such as `arrive("Ann")`, only creates
 the event or process; `@schedule` decides when it runs.
@@ -393,7 +396,10 @@ end
 
 This is the main simulation loop. It runs events and processes in time order
 until there are none left or the simulation is stopped, and returns the status
-given to [`stop_simulation`](@ref), or `nothing`.
+given to [`stop_simulation`](@ref), or `nothing`. While processes are working
+continuously (see [`@work_continuously`](@ref)), it integrates their variables
+between events, and a process's condition, or a waiting activity's `@when`
+condition, that can still become true keeps the run going.
 
 With `until`, the run ends at that time: everything due up to and including
 `until` runs, later events and processes stay scheduled, and the clock is set

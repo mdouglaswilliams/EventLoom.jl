@@ -14,8 +14,11 @@ EventLoom is a Julia package for discrete-event and continuous (hybrid)
 simulation. You build a model from **events**, which happen at an instant,
 **activities**, which take time, and **processes**, which run over time and are
 written as ordinary sequential code. Processes can share **resources**, such as
-tellers in a bank, and send each other messages. EventLoom collects statistics,
-such as queue lengths and waiting times, as the simulation runs.
+tellers in a bank, and send each other messages. A process can also **work
+continuously**, with variables that change by differential equations between
+events, such as the temperature of an ingot in a furnace. EventLoom collects
+statistics, such as queue lengths and waiting times, as the simulation runs,
+and a **monitor** can watch the run, for example to draw it in a window.
 
 EventLoom is in early development, and the API may change.
 
@@ -29,7 +32,9 @@ pkg> add EventLoom
 ```
 
 To try the latest changes, which haven't been released yet, use
-`pkg> add EventLoom#main` instead.
+`pkg> add EventLoom#main` instead. Continuous models and monitors are in `main`
+but not yet in a release: until the next one, use `main`, and the
+[development documentation](https://mdouglaswilliams.github.io/EventLoom.jl/dev/).
 
 ## Quick start
 
@@ -78,8 +83,11 @@ The [documentation](https://mdouglaswilliams.github.io/EventLoom.jl/stable/) has
   [processes](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/processes/),
   [messages](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/messages/),
   [resources](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/resources/),
-  [statistics and plotting](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/statistics/), and
+  [statistics and plotting](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/statistics/),
+  [continuous models](https://mdouglaswilliams.github.io/EventLoom.jl/dev/manual/continuous/) (in the development documentation until the next release), and
   [running a simulation](https://mdouglaswilliams.github.io/EventLoom.jl/stable/manual/running/), many times if you need to.
+- [How it works](https://mdouglaswilliams.github.io/EventLoom.jl/dev/how-it-works/) (in the development documentation until the next release) walks through a complete, simplified
+  discrete-event simulation engine in about 100 lines, and compares it with EventLoom.
 - [Examples](https://mdouglaswilliams.github.io/EventLoom.jl/stable/examples/) describes the complete models in
   [examples/](examples/), and how to run them.
 - The [API reference](https://mdouglaswilliams.github.io/EventLoom.jl/stable/api/) lists every exported name.

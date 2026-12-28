@@ -346,6 +346,14 @@ function print_stats(var::Variable;
     return nothing
 end
 
+function history_data(var::Variable)
+    history = var.history
+    isnothing(history) &&
+        throw(ArgumentError("the variable keeps no history: create it with " *
+                            "history = true"))
+    return history_data(history)
+end
+
 function plot_history(var::Variable;
                       file::Union{AbstractString, Nothing}=nothing,
                       title="History")

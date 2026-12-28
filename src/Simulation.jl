@@ -54,6 +54,8 @@ simulation.
       [`Variable`](@ref) that went on to another simulation left this one
 - `continuous::Union{Nothing, ContinuousState}`: the state of continuous
       simulation: its variables and integrator, or nothing until it is needed
+- `monitor::Any`: the function [`monitor!`](@ref) set, called after each event,
+      process step and integration step, or nothing
 
 You should generally use [`@simulation`](@ref) to create and run a new
 simulation.

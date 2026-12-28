@@ -3424,7 +3424,7 @@ end
             "Resource", "request", "release",
             "Variable", "Var", "ActivityStats", "ProcessStats", "increment!", "decrement!",
             "print_stats", "reset_stats!",
-            "plot_history",
+            "plot_history", "history_data",
             "greet", "seed"]))
         exported = Set(filter(!=(:EventLoom), names(EventLoom)))
         @test exported == expected
@@ -3457,6 +3457,38 @@ end
         @test occursin("using Plots", err.msg)
         # A variable with no history says so, with or without Plots
         err = try plot_history(Variable(1.0)) catch e; e end
+        @test err isa ArgumentError
+        @test occursin("history = true", err.msg)
+    end
+
+    @testset "history_data gives a history's times and values" begin
+        level = Variable(0; history = true)
+        @simulation begin
+            @event set_level(x) begin
+                level[] = x
+            end
+            @schedule at 1.0 set_level(3)
+            @schedule at 1.0 set_level(4)       # replaces 3 at once: not kept
+            @schedule at 2.5 set_level(1)
+            start_simulation(until = 4.0)
+        end
+        h = history_data(level)
+        @test h.times == [0.0, 1.0, 2.5, 4.0]   # the last value again at the end
+        @test h.values == [0, 4, 1, 1]
+        @test history_data(level.history) == h
+        # A copy: changing it doesn't change the variable
+        h.values[1] = 99
+        @test history_data(level).values[1] == 0
+
+        waits = Variable{Float64}(; data = :tally, history = true)
+        for w in (2.0, 5.0)
+            waits[] = w
+        end
+        t = history_data(waits)
+        @test t.values == [2.0, 5.0]
+        @test !hasproperty(t, :times)
+
+        err = try history_data(Variable(1.0)) catch e; e end
         @test err isa ArgumentError
         @test occursin("history = true", err.msg)
     end

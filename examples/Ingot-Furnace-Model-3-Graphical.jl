@@ -199,12 +199,6 @@ end
 
 # The window
 
-"The times, from `start`, and the values of an accumulated history."
-function steps(history, start::Float64)
-    times = start .+ cumsum(history.durations)
-    return times, history.data
-end
-
 """
 Make the window and show it. Return the figure, the screen, and a function that
 starts a run, as the Run button does.
@@ -242,8 +236,8 @@ function show_window()
         status.text[] = "Running"
         Random.seed!(SEED)
         ON_HISTORY[] = function (i, arrived, temp)
-            times, values = steps(temp.history, 0.0)
-            stairs!(ingots_ax, times, values; step = :post, label = "Ingot $i")
+            h = history_data(temp)        # times count from its arrival
+            stairs!(ingots_ax, h.times, h.values; step = :post, label = "Ingot $i")
             autolimits!(ingots_ax)
             return nothing
         end
@@ -266,10 +260,10 @@ function show_window()
             io = IOBuffer()
             report(io)
             text.text[] = String(take!(io))
-            hist!(hist_ax, leave_temp.history.data; bins = 20,
+            hist!(hist_ax, history_data(leave_temp).values; bins = 20,
                   color = :steelblue, strokecolor = :white, strokewidth = 1)
-            times, values = steps(in_furnace.history, 0.0)
-            stairs!(util_ax, times, values; step = :post, color = :steelblue)
+            h = history_data(in_furnace)
+            stairs!(util_ax, h.times, h.values; step = :post, color = :steelblue)
             isempty(ingots_ax.scene.plots) || axislegend(ingots_ax; position = :rb)
             status.text[] = "Done: $(total_ingots[]) ingots"
             return nothing
