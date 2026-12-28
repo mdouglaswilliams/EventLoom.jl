@@ -185,7 +185,10 @@ uses a monitor to draw particles in a GLMakie window as they move.
 EventLoom uses no random numbers itself, so a model gives the same results
 every run if it seeds the random number generator first, with
 `Random.seed!(n)`. Another version of Julia may give other random numbers from the
-same seed, and so other results. Things scheduled for the same time always run in the order
+same seed, and so other results. Each process runs as a Julia task, and each
+task has its own random number generator, seeded when the task is created. So
+adding a process to a model, even one that draws no random numbers, can change
+the numbers that the processes created after it draw. Things scheduled for the same time always run in the order
 they were scheduled.
 
 ## Many runs
