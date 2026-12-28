@@ -62,12 +62,13 @@ use messages or the process store doesn't allocate them.
 # States
 - `:created`: the process has been created but is not yet running
 - `:active`: the process is running
-- `:working`: the process is working or waiting
+- `:working`: the process is in [`work`](@ref) or [`hold`](@ref), or working
+  continuously (see [`@work_continuously`](@ref))
 - `:delayed`: the process is delayed (waiting for a resource, or for a
       process to answer a message it sent with [`@send`](@ref))
 - `:accepting`: the process is waiting in [`@accept`](@ref) or
       [`@select`](@ref) for a message
-- `:interrupted`: the process has been interrupted by another process
+- `:interrupted`: the process has been interrupted by an event or another process
 - `:suspended`: the process has suspended itself
 - `:terminated`: the process has terminated
 """

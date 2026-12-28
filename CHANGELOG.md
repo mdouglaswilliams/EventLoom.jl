@@ -15,6 +15,8 @@ such as 0.2.0, can break existing models.
 - Monitors: `monitor!(f)` sets a function that the simulation calls after each
   event, process step and integration step, to watch the run; and the
   interacting particles example, which draws a live GLMakie window with it.
+- `history_data` gives the times and values of a variable's history, to plot
+  it in another way than `plot_history` does.
 
 ## [0.1.0] - 2026-12-14
 

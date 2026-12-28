@@ -88,6 +88,11 @@ print_stats(line.n; title = "Queue length")
 `@schedule immediate` starts the service before anything else due at the same
 time could take the teller.
 
+`Queue`, `enqueue!` and `dequeue!` aren't exported, because their names clash
+with DataStructures.jl, so the model imports them from EventLoom. They and the
+other queues are described in [Internals](../internals.md#Queues). A queue
+keeps its length in a variable, `line.n`, for statistics.
+
 ## Waiting for a condition
 
 The bank above checks for a free teller in two places. Instead, give the

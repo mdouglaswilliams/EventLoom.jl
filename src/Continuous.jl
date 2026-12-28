@@ -19,6 +19,14 @@
 A process that is working continuously: `derivative` sets the derivatives of its
 variables, and it works until `condition` returns `true`, or for ever if `condition` is
 `nothing`.
+
+# Fields
+
+- `process::Process`: the process
+- `derivative::Function`: called with no arguments, it sets the derivatives with
+  `v.dt = x`
+- `condition::Union{Nothing, Function}`: called with no arguments, it returns `true`
+  when the process should continue, or it is `nothing`
 """
 struct Integration
     process::Process
@@ -217,9 +225,9 @@ and processes run. The process continues once `condition`, any `Bool` expression
 at the time it becomes true, found to within about 1e-10 of a step; if it already holds,
 at once. The condition always holds when the process continues. It is tested at the end
 of each step, so one that holds only briefly within a step can be missed. Without a
-condition, it works for ever. With no events left, no condition to wait for and no
-`until` time, the run ends; with `until`, integration carries on to that time. Call it from
-a process only.
+condition, it works for ever. With no events left, no condition to wait for, no activity
+waiting for its `@when` condition and no `until` time, the run ends; with `until`,
+integration carries on to that time. Call it from a process only.
 
 The integrator calls `body` and `condition` many times, at trial times and values, so
 `body` should only compute derivatives and `condition` only test: they shouldn't

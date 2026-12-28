@@ -32,7 +32,10 @@ Simulations can be nested, and each has its own clock. If the body throws, the
 error is rethrown as a `TaskFailedException` that wraps it.
 
 [`start_simulation`](@ref) runs everything scheduled, in time order, until
-nothing is left or the simulation is stopped. It can be called again in the
+nothing is left or the simulation is stopped. In a [continuous
+model](continuous.md#Working-continuously), a process working continuously
+until a condition, or an activity waiting for its `@when` condition, keeps the
+run going while the variables are integrated. It can be called again in the
 same simulation, after scheduling more, to carry on from where the clock is. It
 can't be called from an event or process of the simulation it is running.
 
@@ -180,16 +183,57 @@ monitor, the run doesn't slow down.
 [Interacting-Particles.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Interacting-Particles.jl)
 uses a monitor to draw particles in a GLMakie window as they move.
 
+### Live graphics
+
+A run usually goes far faster than anyone could watch, and while it runs,
+nothing else in Julia does, including the window's drawing. The two GLMakie
+examples,
+[Interacting-Particles.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Interacting-Particles.jl)
+and
+[Ingot-Furnace-Model-3-Graphical.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-3-Graphical.jl),
+deal with this in the same way:
+
+- **Run in the background.** A Run button starts the simulation with `@async`,
+  so the window stays responsive. A flag ignores the button while a run is going,
+  so that only one run draws into the window at a time.
+- **Pace the run.** The monitor compares the simulated time with the time since
+  the run began, at a chosen number of simulated units a second, and when the
+  run is ahead, it updates the plots and calls `sleep`. Sleeping both slows the
+  run down and lets GLMakie draw the window. It also draws about 30 times a
+  second when the run is behind, so the window keeps up.
+- **Stop when the window closes.** The monitor calls
+  [`stop_simulation`](@ref) once `isopen(screen)` is false.
+- **Keep the monitor cheap.** It is called after every event and integration
+  step, so it should only copy values into the plots' observables, and draw no
+  more often than needed.
+
+```julia
+started = time()
+monitor!() do
+    isopen(screen) || stop_simulation()
+    ahead = current_time() / SPEED - (time() - started)
+    if ahead > 1 / 30
+        update_plots!()
+        sleep(ahead)
+    end
+end
+```
+
+Run as a script, an example waits with `wait(screen)` until the window is
+closed. With the environment variable `CI` set to `true`, both run without a
+window, as they do in continuous integration.
+
 ## Repeatable runs
 
 EventLoom uses no random numbers itself, so a model gives the same results
 every run if it seeds the random number generator first, with
-`Random.seed!(n)`. Another version of Julia may give other random numbers from the
-same seed, and so other results. Each process runs as a Julia task, and each
+`Random.seed!(n)`. Another version of Julia may give other random numbers from
+the same seed, and so other results. Each process runs as a Julia task, and each
 task has its own random number generator, seeded when the task is created. So
 adding a process to a model, even one that draws no random numbers, can change
-the numbers that the processes created after it draw. Things scheduled for the same time always run in the order
-they were scheduled.
+the numbers that the processes created after it draw. Things scheduled for the
+same time always run in the same order (see
+[Scheduling](events.md#Scheduling)).
 
 ## Many runs
 
@@ -272,6 +316,12 @@ To save time and memory in long runs:
   `ActivityStats` and `ProcessStats`. Variables keep no history unless you ask for
   one.
 - Leave tracing off.
+- In a [continuous model](continuous.md), create continuous variables with
+  `stats = false` if you don't need their statistics: each one is recorded after
+  every integration step. A short `max_step` or `step` makes many more steps, and
+  so a slower run; use the longest that gives the accuracy you need.
+- Keep a [monitor](#Monitoring-a-run) cheap, or leave it off, since it is called
+  after every event and integration step.
 
 A run slows down as more events and processes are scheduled at once, and
 processes slow down more than events. In the repository's benchmark, going from 10

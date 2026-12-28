@@ -139,7 +139,7 @@ shows as they change:
 |---|---|
 | `:created` | created, not yet started |
 | `:active` | running |
-| `:working` | in [`work`](@ref) or [`hold`](@ref), or resumed and on the clock again |
+| `:working` | in [`work`](@ref) or [`hold`](@ref), resumed and on the clock again, or [working continuously](continuous.md) |
 | `:delayed` | waiting for a [resource](resources.md), or for a [message](messages.md) it sent to be answered |
 | `:accepting` | waiting for a [message](messages.md) to accept |
 | `:interrupted` | taken off the clock, or out of what it was waiting for, by [`interrupt`](@ref) |
@@ -192,7 +192,9 @@ process out of the queue for good, [cancel](#Cancelling) it.
 
 So can a process waiting to accept a [message](messages.md).
 Again the notice's `time` is 0, and once resumed the process goes back to
-waiting. Interrupting a process that isn't waiting for any of these, such as
+waiting. A process [working continuously](continuous.md#Interrupting-and-cancelling)
+can be interrupted too: its variables stop changing, and resumed, it carries on
+from their values. Interrupting a process that isn't doing any of these, such as
 one that has suspended itself or finished, throws an `ArgumentError`.
 
 ## Cancelling
@@ -316,7 +318,7 @@ The state in brackets shows what each one is doing:
 | `accepting` | waiting for a message |
 | `suspended` | waiting to be scheduled |
 | `interrupted` | waiting to be resumed |
-| `working` | on the clock, if the run was stopped or had an `until`, or it called `hold(Inf)` |
+| `working` | on the clock, if the run was stopped or had an `until`, or it called `hold(Inf)`; or working continuously |
 
 A process in the list isn't always a mistake. One that serves others, like the
 store in [Choosing between messages](messages.md#Choosing-between-messages) if

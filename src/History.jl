@@ -84,6 +84,49 @@ function update!(hist::TalliedHistory{T}, x::T) where {T<:Real}
     return nothing
 end
 
+# Reading the data
+
+"""
+    history_data(var::Variable)
+    history_data(hist::History)
+
+Return the data of a history, for example to plot it in another way than
+[`plot_history`](@ref) does. The arrays are copies, so changing them doesn't change
+the history.
+
+- A time-weighted history (`data = :accumulate`) gives `(times = ..., values = ...)`:
+  each value with the time it began, counted from the start of the history, and the
+  last value again at the time the history covers up to. So the two arrays have the
+  same length, and plot directly as a step plot with each value held until the next
+  time. A value that was replaced at once, and so lasted no time, isn't kept.
+- A tallied history (`data = :tally`) gives `(values = ...,)`: each value, in the
+  order they were recorded.
+
+Throws an `ArgumentError` for a variable that keeps no history (create it with
+`history = true`).
+
+# Example
+
+```julia
+h = history_data(queue)
+stairs(h.times, h.values; step = :post)    # with Makie
+```
+"""
+function history_data end
+
+function history_data(hist::AccumulatedHistory)
+    times = Vector{Float64}(undef, length(hist.data) + 1)
+    t = 0.0
+    for (i, duration) in enumerate(hist.durations)
+        times[i] = t
+        t += duration
+    end
+    times[end] = t
+    return (times = times, values = push!(copy(hist.data), hist.data[end]))
+end
+
+history_data(hist::TalliedHistory) = (values = copy(hist.data),)
+
 # Plotting
 
 """

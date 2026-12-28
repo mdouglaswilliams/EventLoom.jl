@@ -57,6 +57,12 @@ A variable keeps its value type: `Var(0)` holds integers, so use `Var(0.0)` or
 so do [activities](activities.md#Statistics), in an [`ActivityStats`](@ref), and
 [processes](processes.md#Statistics), in a [`ProcessStats`](@ref).
 
+A [continuous variable](continuous.md#Continuous-variables) is time-weighted too.
+It changes all the time, but its statistics and history are kept from its value
+after each integration step, recorded at the middle of the step, which counts
+the values by the trapezoid rule. Its history is a staircase. See
+[Statistics](continuous.md#Statistics) on the Continuous models page.
+
 ## Reading the statistics
 
 `v.stats` has `min`, `max`, `n`, `mean`, `variance` and `stddev`. They can be
@@ -121,3 +127,19 @@ Plots.current() # hide
 
 `plot_history` always displays the plot. Its `file` keyword also saves it to a
 file, such as `file = "queue.png"`.
+
+## Using the history data
+
+To draw a history in another way, or with another plotting package, get its
+data with [`history_data`](@ref). For time-weighted data it gives the time each
+value began and the values, with the last value repeated at the end, so the
+two arrays have the same length and make a step plot directly:
+
+```@example statistics
+h = history_data(queue)
+(h.times, h.values)
+```
+
+For tallied data it gives only the values, in the order they were recorded.
+With Makie, for example, `stairs(h.times, h.values; step = :post)` draws a
+time-weighted history, and `hist(h.values)` a tallied one.

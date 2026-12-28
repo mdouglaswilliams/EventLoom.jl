@@ -78,7 +78,7 @@ export Resource, request, release
 
 # Variables and statistics
 export Variable, Var, ActivityStats, ProcessStats, increment!, decrement!,
-       print_stats, reset_stats!, plot_history
+       print_stats, reset_stats!, plot_history, history_data
 
 # Information
 export greet, seed

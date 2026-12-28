@@ -30,8 +30,8 @@ slurped (`xs...`) and keyword arguments, like any function.
 |---|---|
 | `@schedule at t f(...)` | at time `t` |
 | `@schedule in dt f(...)` | `dt` time units from now |
-| `@schedule now f(...)` | now, after everything already due now |
-| `@schedule immediate f(...)` | now, before everything already due now |
+| `@schedule now f(...)` | now, after anything already scheduled `now` |
+| `@schedule immediate f(...)` | now, before everything else due now |
 
 Nothing runs until [`start_simulation`](@ref) is called. It runs everything
 scheduled in time order, and moves the clock, read with
@@ -39,7 +39,8 @@ scheduled in time order, and moves the clock, read with
 anything for a time earlier than the clock, and something scheduled for `Inf`
 never runs.
 
-Things scheduled for the same time run in the order they were scheduled:
+Things scheduled with `at` or `in` for the same time run in the order they
+were scheduled:
 
 ```@example events
 @simulation begin
@@ -67,8 +68,11 @@ end
 end
 ```
 
-`now` and `immediate` differ only when more than one thing is due at the same
-time:
+Things scheduled `now` or `immediate` go on a separate now list, which runs
+before anything else due at the current time. So something scheduled `now`
+runs before things that were scheduled with `at` or `in` for the current time
+and haven't run yet. `now` and `immediate` differ only when more than one thing
+is on the now list:
 
 ```@example events
 @event say(word) begin
