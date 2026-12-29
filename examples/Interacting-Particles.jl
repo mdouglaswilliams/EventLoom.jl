@@ -12,7 +12,7 @@
 #
 # | Parameter | Value |
 # |---|---|
-# | Particles | 20 to 39, chosen at random for each run; the window's slider changes the range |
+# | Particles | 20 to 39, chosen at random for each run, as in Racket; in the window, 20 to 40 at first, and the slider changes the range |
 # | Lifetime of a particle | Uniform on [0, `P_LIFE`], `P_LIFE = 5000.0` |
 # | Initial position | Uniform on [-1000, 1000] in x and in y |
 # | Initial velocity | Uniform on [-1, 1] in x and in y |
@@ -39,7 +39,7 @@
 # simulation itself takes about a second. The window shows:
 #
 # - at the top, a **slider** for the fewest and the most particles in a run,
-#   from 20 to 200, starting at 20 and 39;
+#   from 20 to 200, starting at 20 and 40;
 # - each particle's path, in its own color, with a dot where it is now;
 # - a bar that fills as the particles die;
 # - a **Seed** box and a **Run** button, which starts a run with that random
@@ -177,7 +177,7 @@ function show_window()
     counts = GridLayout(fig[1, 1]; tellwidth = false)
     Label(counts[1, 1], "Particles")
     slider = IntervalSlider(counts[1, 2]; range = SLIDER_MIN:SLIDER_MAX,
-                            startvalues = (N_MIN, N_MAX - 1), width = 400)
+                            startvalues = (N_MIN, N_MAX), width = 400)
     Label(counts[1, 3], lift(((lo, hi),) -> "$lo to $hi", slider.interval);
           width = 80, halign = :left)
     ax = Axis(fig[2, 1]; title = "Interacting Particles", aspect = DataAspect(),
