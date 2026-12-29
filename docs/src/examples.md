@@ -30,9 +30,9 @@ defaults (seed 42, and 20 to 40 particles, which gives 33), at the window's spee
 
 ![Particles that attract each other, drawn as they move](figures/interacting-particles.gif)
 
-And here is Ingot-Furnace-Model-3-Graphical.jl, recorded from one run with its
-seed, at the window's speed: the plots grow as ingots leave, and the report
-appears at the end of the run:
+And here is Ingot-Furnace-Model-3-Graphical.jl, as Run draws it with the
+window's default seed, 42, at the window's speed: the plots grow as ingots
+leave, and the report appears at the end of the run:
 
 ![The ingot furnace window: plots that grow as ingots leave, then the report](figures/ingot-furnace.gif)
 
