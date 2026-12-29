@@ -16,7 +16,7 @@ folder has complete models:
 | [Ingot-Furnace-Model-2a.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-2a.jl) | The same furnace, integrated with fixed steps of one minute instead of adaptive steps (see [Integration settings](manual/continuous.md#Integration-settings)). The results agree closely, and the temperature plots are smooth |
 | [Ingot-Furnace-Model-2b.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-2b.jl) | The same furnace, with adaptive steps that are never longer than a minute (`max_step`; see [Integration settings](manual/continuous.md#Integration-settings)). The results agree closely with the other two |
 | [Ingot-Furnace-Model-3.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-3.jl) | A furnace that heats up: a furnace process heats the furnace's temperature continuously, and each ingot heats towards the furnace's temperature at that moment, so their equations are integrated together |
-| [Ingot-Furnace-Model-3-Graphical.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-3-Graphical.jl) | The furnace that heats up, run from a GLMakie window: a Run button, a progress bar that a [monitor](manual/running.md#Monitoring-a-run) moves, every 100th ingot's temperature as it leaves, and the report and plots at the end. It needs GLMakie; without a display (in CI) it prints the report |
+| [Ingot-Furnace-Model-3-Graphical.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-3-Graphical.jl) | The furnace that heats up, run from a GLMakie window: every 100th ingot's temperature, the final temperature histogram and the furnace utilization history, all updated as ingots leave, the report at the end, and below them a progress bar that a [monitor](manual/running.md#Monitoring-a-run) moves and a Run button. It needs GLMakie; without a display (in CI) it prints the report |
 | [Interacting-Particles.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Interacting-Particles.jl) | 20 to 39 particles that attract each other, drawn live in a GLMakie window as they move: each is a process with continuous position and velocity, and a [monitor](manual/running.md#Monitoring-a-run) draws their paths after each step. It needs GLMakie; without a display (in CI) it runs without the window. Ported from the Racket Simulation Collection |
 | [Simple-Send-Accept.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages (see [Messages between processes](manual/messages.md)) |
 | [Simple-Send-Accept-With-Arguments.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Simple-Send-Accept-With-Arguments.jl) | The same lock, with an argument in the message: each process sends its name, and the lock process prints who gets the lock |
@@ -31,10 +31,10 @@ Here is Interacting-Particles.jl running, recorded from one run with its seed,
 ![Particles that attract each other, drawn as they move](figures/interacting-particles.gif)
 
 And here is Ingot-Furnace-Model-3-Graphical.jl, recorded from one run with its
-seed, at the window's speed: every 100th ingot's temperature appears as it
-leaves, and the report and plots at the end of the run:
+seed, at the window's speed: the plots grow as ingots leave, and the report
+appears at the end of the run:
 
-![The ingot furnace window: progress, ingot temperatures, and the report and plots at the end](figures/ingot-furnace.gif)
+![The ingot furnace window: plots that grow as ingots leave, then the report](figures/ingot-furnace.gif)
 
 The first four bank models follow the process-based, event-based and
 activity-based approaches, and a mix of processes and events, described in
