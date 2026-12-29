@@ -25,8 +25,8 @@ folder has complete models:
 | [Select-Accept-With-Process-Check.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Select-Accept-With-Process-Check.jl) | The same lock, which only the process that holds it can release: the lock server compares `caller` with the process it gave the lock to, and refuses any other |
 | [Select-Accept-Bounded-Buffer.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Select-Accept-Bounded-Buffer.jl) | A producer and a consumer sharing a buffer with limited space. `@select` accepts `put` while there is room and `take` while there is something to take |
 
-Here is Interacting-Particles.jl running, recorded from one run with its seed,
-32 particles, at the window's speed:
+Here is Interacting-Particles.jl running, as Run draws it with the window's
+defaults (seed 42, and 20 to 40 particles, which gives 33), at the window's speed:
 
 ![Particles that attract each other, drawn as they move](figures/interacting-particles.gif)
 
