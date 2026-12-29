@@ -9,15 +9,17 @@
 # There, the report and its plots are written into a text area in the window.
 # Here, the window has:
 #
-# - a **Run** button, which starts a run;
-# - a **progress bar** for simulated time, from 0 to `END_TIME`, which a monitor
-#   (see `monitor!`) moves forward;
 # - the **report**, the statistics as text, when the run ends;
 # - the **temperature of every 100th ingot**, against the hours since it
 #   arrived, drawn as each one leaves the furnace: flat while it waits for a
 #   pit, then rising;
-# - the **final temperature histogram** and the **furnace utilization history**,
-#   when the run ends.
+# - the **final temperature histogram**, updated as each ingot leaves, with its
+#   range recomputed each time;
+# - the **furnace utilization history**, also updated as each ingot leaves,
+#   over the whole run, from 0 to `END_TIME` hours;
+# - at the bottom, a **progress bar** for simulated time, from 0 to `END_TIME`,
+#   which a monitor (see `monitor!`) moves forward, a status line, and a **Run**
+#   button, which starts a run.
 #
 # The simulation takes about a second, so the monitor keeps it to
 # `SPEED = 72.0` simulated hours a second, and a run lasts about 10 seconds.
@@ -99,8 +101,8 @@ heat_time = nothing
 leave_temp = nothing
 in_furnace = nothing
 
-# Called with (i, arrived, temp) when an ingot that keeps its history leaves
-const ON_HISTORY = Ref{Any}(nothing)
+# Called with (i, arrived, temp) when each ingot leaves, if it isn't nothing
+const ON_LEAVE = Ref{Any}(nothing)
 
 "The furnace, which heats for ever."
 @process furnace() begin
@@ -139,10 +141,8 @@ end
         heat_time[] = current_time() - start
         leave_temp[] = temp[]
     end
-    if !isnothing(temp.history) && !isnothing(ON_HISTORY[])
-        ON_HISTORY[](i, arrived, temp)
-    end
     total_ingots[] += 1
+    isnothing(ON_LEAVE[]) || ON_LEAVE[](i, arrived, temp)
 end
 
 "Stop the simulation at the end of the run."
@@ -205,23 +205,24 @@ starts a run, as the Run button does.
 """
 function show_window()
     fig = Figure(size = (1100, 750))
-    controls = fig[1, 1:2] = GridLayout()
-    button = Button(controls[1, 1]; label = "Run")
-    bar_ax = Axis(controls[1, 2]; height = 20, limits = (0, END_TIME, 0, 1))
-    hidedecorations!(bar_ax)
-    progress = Observable(0.0)
-    poly!(bar_ax, lift(t -> Rect2f(0, 0, t, 1), progress); color = :steelblue)
-    status = Label(controls[1, 3], "Click Run to start"; width = 260)
-    text = Label(fig[2, 1], ""; font = "DejaVu Sans Mono", fontsize = 13,
+    text = Label(fig[1, 1], ""; font = "DejaVu Sans Mono", fontsize = 13,
                  justification = :left, halign = :left, valign = :top,
                  width = 380, tellheight = false)
-    plots = fig[2, 2] = GridLayout()
+    plots = fig[1, 2] = GridLayout()
     ingots_ax = Axis(plots[1, 1]; title = "Ingot Temperature Histories",
                      xlabel = "Hours since arrival", ylabel = "Degrees")
     hist_ax = Axis(plots[2, 1]; title = "Final Temperature Histogram",
                    xlabel = "Degrees", ylabel = "Ingots")
     util_ax = Axis(plots[3, 1]; title = "Furnace Utilization History",
                    xlabel = "Hours", ylabel = "Ingots in the furnace")
+    # At the bottom, as in Interacting-Particles.jl: the progress bar for
+    # simulated time, the status line and the Run button
+    bar_ax = Axis(fig[2, 1:2]; height = 20, limits = (0, END_TIME, 0, 1))
+    hidedecorations!(bar_ax)
+    progress = Observable(0.0)
+    poly!(bar_ax, lift(t -> Rect2f(0, 0, t, 1), progress); color = :steelblue)
+    status = Label(fig[3, 1:2], "Click Run to start"; tellwidth = false)
+    button = Button(fig[4, 1:2]; label = "Run", tellwidth = false)
     screen = display(fig)
     running = Ref(false)
 
@@ -235,10 +236,25 @@ function show_window()
         progress[] = 0.0
         status.text[] = "Running"
         Random.seed!(SEED)
-        ON_HISTORY[] = function (i, arrived, temp)
-            h = history_data(temp)        # times count from its arrival
-            stairs!(ingots_ax, h.times, h.values; step = :post, label = "Ingot $i")
-            autolimits!(ingots_ax)
+        # The final temperatures so far, and the utilization history so far
+        temps = Observable(Float64[])
+        util = Observable(Point2f[])
+        stairs!(util_ax, util; step = :post, color = :steelblue)
+        limits!(util_ax, 0, END_TIME, -0.25, N_PITS + 0.5)
+        update_util!() = (h = history_data(in_furnace); util[] = Point2f.(h.times, h.values))
+        ON_LEAVE[] = function (i, arrived, temp)
+            push!(temps[], temp[])
+            if length(temps[]) == 2           # a histogram needs a range
+                hist!(hist_ax, temps; bins = 20, color = :steelblue,
+                      strokecolor = :white, strokewidth = 1)
+            end
+            length(temps[]) >= 2 && (notify(temps); autolimits!(hist_ax))
+            update_util!()
+            if !isnothing(temp.history)       # every 100th ingot
+                h = history_data(temp)        # times count from its arrival
+                stairs!(ingots_ax, h.times, h.values; step = :post, label = "Ingot $i")
+                autolimits!(ingots_ax)
+            end
             return nothing
         end
         started = time()
@@ -260,10 +276,7 @@ function show_window()
             io = IOBuffer()
             report(io)
             text.text[] = String(take!(io))
-            hist!(hist_ax, history_data(leave_temp).values; bins = 20,
-                  color = :steelblue, strokecolor = :white, strokewidth = 1)
-            h = history_data(in_furnace)
-            stairs!(util_ax, h.times, h.values; step = :post, color = :steelblue)
+            update_util!()                    # to the end of the run
             isempty(ingots_ax.scene.plots) || axislegend(ingots_ax; position = :rb)
             status.text[] = "Done: $(total_ingots[]) ingots"
             return nothing
@@ -273,7 +286,7 @@ function show_window()
         catch e
             showerror(stderr, e, catch_backtrace())
         finally
-            ON_HISTORY[] = nothing
+            ON_LEAVE[] = nothing
             running[] = false
         end
         return nothing
