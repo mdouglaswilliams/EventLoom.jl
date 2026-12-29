@@ -22,9 +22,10 @@ and a **monitor** can watch the run, for example to draw it in a window.
 
 ![Particles that attract each other, drawn as they move](docs/src/figures/interacting-particles.gif)
 
-*[Interacting-Particles.jl](examples/Interacting-Particles.jl): 32 particles
+*[Interacting-Particles.jl](examples/Interacting-Particles.jl): 33 particles
 that attract each other move continuously until each one dies, drawn by a
-monitor in a GLMakie window.*
+monitor in a GLMakie window. This is what Run gives with the window's
+defaults: seed 42, and 20 to 40 particles.*
 
 EventLoom is in early development, and the API may change.
 
