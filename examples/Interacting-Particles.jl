@@ -12,7 +12,7 @@
 #
 # | Parameter | Value |
 # |---|---|
-# | Particles | 20 to 39, chosen at random for each run |
+# | Particles | 20 to 39, chosen at random for each run, as in Racket; in the window, 20 to 40 at first, and the slider changes the range |
 # | Lifetime of a particle | Uniform on [0, `P_LIFE`], `P_LIFE = 5000.0` |
 # | Initial position | Uniform on [-1000, 1000] in x and in y |
 # | Initial velocity | Uniform on [-1, 1] in x and in y |
@@ -38,9 +38,13 @@
 # time a second, so that a run lasts about 20 seconds and can be watched; the
 # simulation itself takes about a second. The window shows:
 #
+# - at the top, a **slider** for the fewest and the most particles in a run,
+#   from 20 to 200, starting at 20 and 40;
 # - each particle's path, in its own color, with a dot where it is now;
 # - a bar that fills as the particles die;
-# - a **Run** button that starts a new run, with a new number of particles.
+# - a **Seed** box and a **Run** button, which starts a run with that random
+#   seed. The box starts at `SEED = 42`, so Run repeats the same particles
+#   until you type another seed.
 #
 # Closing the window stops the run.
 #
@@ -86,7 +90,7 @@ const X_MIN, X_MAX = -1000.0, 1000.0
 const Y_MIN, Y_MAX = -1000.0, 1000.0
 const V_MIN, V_MAX = -1.0, 1.0
 const STEP = 1.0                   # fixed integration step
-const SEED = 42                    # for the run without a window
+const SEED = 42                    # the same particles every run; the window's Seed box changes it
 const SPEED = 250.0                # simulated time a second, in the window
 
 uniform(a, b) = a + (b - a) * rand()
@@ -153,8 +157,13 @@ function run_simulation(n::Int; monitor = nothing)
     end
 end
 
-"The number of particles for a run: 20 to 39, as in Racket."
-particles() = rand(N_MIN:N_MAX-1)
+"""
+The number of particles for a run, from `lo` to `hi`: by default 20 to 39, as in
+Racket.
+"""
+particles(lo = N_MIN, hi = N_MAX - 1) = rand(lo:hi)
+
+const SLIDER_MIN, SLIDER_MAX = 20, 200   # the range of the window's slider
 
 # The window
 
@@ -163,27 +172,47 @@ Make the window and show it. Return the figure, the screen, and a function that
 starts a run, as the Run button does.
 """
 function show_window()
-    fig = Figure(size = (800, 700))
-    ax = Axis(fig[1, 1]; title = "Interacting Particles", aspect = DataAspect(),
+    fig = Figure(size = (800, 740))
+    # At the top: the fewest and the most particles in a run
+    counts = GridLayout(fig[1, 1]; tellwidth = false)
+    Label(counts[1, 1], "Particles")
+    slider = IntervalSlider(counts[1, 2]; range = SLIDER_MIN:SLIDER_MAX,
+                            startvalues = (N_MIN, N_MAX), width = 400)
+    Label(counts[1, 3], lift(((lo, hi),) -> "$lo to $hi", slider.interval);
+          width = 80, halign = :left)
+    ax = Axis(fig[2, 1]; title = "Interacting Particles", aspect = DataAspect(),
               limits = (X_MIN, X_MAX, Y_MIN, Y_MAX))
     hidedecorations!(ax)
     # The progress bar: the fraction of the particles that have died
-    bar_ax = Axis(fig[2, 1]; height = 20, limits = (0, 1, 0, 1))
+    bar_ax = Axis(fig[3, 1]; height = 20, limits = (0, 1, 0, 1))
     hidedecorations!(bar_ax)
     done = Observable(0.0)
     poly!(bar_ax, lift(d -> Rect2f(0, 0, d, 1), done); color = :steelblue)
-    status = Label(fig[3, 1], "Click Run to start"; tellwidth = false)
-    button = Button(fig[4, 1]; label = "Run", tellwidth = false)
+    status = Label(fig[4, 1], "Click Run to start"; tellwidth = false)
+    controls = GridLayout(fig[5, 1]; tellwidth = false)
+    Label(controls[1, 1], "Seed")
+    seed_box = Textbox(controls[1, 2]; stored_string = string(SEED),
+                       validator = Int, width = 100)
+    button = Button(controls[1, 3]; label = "Run")
     screen = display(fig)
     running = Ref(false)
 
     function run!()
         running[] && return nothing     # one run at a time
+        # The seed as typed, even if Enter wasn't pressed
+        seed = tryparse(Int, strip(seed_box.displayed_string[]))
+        if isnothing(seed)
+            status.text[] = "The seed must be a whole number"
+            return nothing
+        end
+        seed_box.displayed_string[] = string(seed)
+        seed_box.stored_string[] = string(seed)   # shown as accepted, not pending
         running[] = true
-        n = particles()
+        Random.seed!(seed)
+        n = particles(slider.interval[]...)
         empty!(ax)
         done[] = 0.0
-        status.text[] = "Running with $n particles"
+        status.text[] = "Running with $n particles, seed $seed"
         # Each particle's path so far, and where it is now
         paths = [Point2f[] for _ in 1:n]
         path_obs = [Observable(path) for path in paths]
@@ -224,8 +253,9 @@ function show_window()
             isopen(screen) || return nothing    # closed: nothing to show
             draw!()
             when = round(t, digits = 1)
-            status.text[] = DEAD[] == n ? "$n particles, the last died at time $when" :
-                                          "$n particles, stopped at time $when"
+            status.text[] = DEAD[] == n ?
+                "$n particles, seed $seed: the last died at time $when" :
+                "$n particles, seed $seed: stopped at time $when"
         catch e
             showerror(stderr, e, catch_backtrace())
         finally
