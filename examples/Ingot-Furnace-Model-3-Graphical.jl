@@ -18,8 +18,9 @@
 # - the **furnace utilization history**, also updated as each ingot leaves,
 #   over the whole run, from 0 to `END_TIME` hours;
 # - at the bottom, a **progress bar** for simulated time, from 0 to `END_TIME`,
-#   which a monitor (see `monitor!`) moves forward, a status line, and a **Run**
-#   button, which starts a run.
+#   which a monitor (see `monitor!`) moves forward, a status line, and in the
+#   last row a **Seed** box and a **Run** button, which starts a run with that
+#   random seed.
 #
 # The simulation takes about a second, so the monitor keeps it to
 # `SPEED = 72.0` simulated hours a second, and a run lasts about 10 seconds.
@@ -38,7 +39,7 @@
 # | Heat coefficient | 0.07 + Normal(0.05, 0.01), per hour |
 # | Final temperature | Uniform on [800, 1000] |
 # | Length of the run | `END_TIME = 720.0` hours |
-# | Random seed | `SEED = 42`, so every run gives the same results |
+# | Random seed | `SEED = 42` at first, so every run gives the same results; the window's Seed box changes it |
 # | Longest integration step | `MAX_STEP = 1/60` hours, adaptive |
 #
 #     dF/dt = (FURNACE_LIMIT - F) * FURNACE_COEFF     (the furnace)
@@ -89,7 +90,7 @@ const FURNACE_LIMIT = 2500.0   # the furnace heats towards this
 const FURNACE_COEFF = 0.05
 const END_TIME = 720.0         # hours
 const MEAN_INTERARRIVAL_TIME = 1.5
-const SEED = 42                # same results every run; change it for others
+const SEED = 42                # same results every run; the window's Seed box changes it
 const MAX_STEP = 1 / 60        # hours: no step is longer than a minute
 const SPEED = 72.0             # simulated hours a second, in the window
 
@@ -216,26 +217,38 @@ function show_window()
     util_ax = Axis(plots[3, 1]; title = "Furnace Utilization History",
                    xlabel = "Hours", ylabel = "Ingots in the furnace")
     # At the bottom, as in Interacting-Particles.jl: the progress bar for
-    # simulated time, the status line and the Run button
+    # simulated time, the status line, and the Seed box and Run button
     bar_ax = Axis(fig[2, 1:2]; height = 20, limits = (0, END_TIME, 0, 1))
     hidedecorations!(bar_ax)
     progress = Observable(0.0)
     poly!(bar_ax, lift(t -> Rect2f(0, 0, t, 1), progress); color = :steelblue)
     status = Label(fig[3, 1:2], "Click Run to start"; tellwidth = false)
-    button = Button(fig[4, 1:2]; label = "Run", tellwidth = false)
+    controls = GridLayout(fig[4, 1:2]; tellwidth = false)
+    Label(controls[1, 1], "Seed")
+    seed_box = Textbox(controls[1, 2]; stored_string = string(SEED),
+                       validator = Int, width = 100)
+    button = Button(controls[1, 3]; label = "Run")
     screen = display(fig)
     running = Ref(false)
 
     function run!()
         running[] && return nothing     # one run at a time
+        # The seed as typed, even if Enter wasn't pressed
+        seed = tryparse(Int, strip(seed_box.displayed_string[]))
+        if isnothing(seed)
+            status.text[] = "The seed must be a whole number"
+            return nothing
+        end
+        seed_box.displayed_string[] = string(seed)
+        seed_box.stored_string[] = string(seed)   # shown as accepted, not pending
         running[] = true
         for ax in (ingots_ax, hist_ax, util_ax)
             empty!(ax)
         end
         text.text[] = ""
         progress[] = 0.0
-        status.text[] = "Running"
-        Random.seed!(SEED)
+        status.text[] = "Running with seed $seed"
+        Random.seed!(seed)
         # The final temperatures so far, and the utilization history so far
         temps = Observable(Float64[])
         util = Observable(Point2f[])
@@ -278,7 +291,7 @@ function show_window()
             text.text[] = String(take!(io))
             update_util!()                    # to the end of the run
             isempty(ingots_ax.scene.plots) || axislegend(ingots_ax; position = :rb)
-            status.text[] = "Done: $(total_ingots[]) ingots"
+            status.text[] = "Done: $(total_ingots[]) ingots, with seed $seed"
             return nothing
         end
         @async try
