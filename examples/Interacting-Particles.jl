@@ -40,7 +40,9 @@
 #
 # - each particle's path, in its own color, with a dot where it is now;
 # - a bar that fills as the particles die;
-# - a **Run** button that starts a new run, with a new number of particles.
+# - a **Seed** box and a **Run** button, which starts a run with that random
+#   seed. The box starts at `SEED = 42`, so Run repeats the same particles
+#   until you type another seed.
 #
 # Closing the window stops the run.
 #
@@ -86,7 +88,7 @@ const X_MIN, X_MAX = -1000.0, 1000.0
 const Y_MIN, Y_MAX = -1000.0, 1000.0
 const V_MIN, V_MAX = -1.0, 1.0
 const STEP = 1.0                   # fixed integration step
-const SEED = 42                    # for the run without a window
+const SEED = 42                    # the same particles every run; the window's Seed box changes it
 const SPEED = 250.0                # simulated time a second, in the window
 
 uniform(a, b) = a + (b - a) * rand()
@@ -173,17 +175,30 @@ function show_window()
     done = Observable(0.0)
     poly!(bar_ax, lift(d -> Rect2f(0, 0, d, 1), done); color = :steelblue)
     status = Label(fig[3, 1], "Click Run to start"; tellwidth = false)
-    button = Button(fig[4, 1]; label = "Run", tellwidth = false)
+    controls = GridLayout(fig[4, 1]; tellwidth = false)
+    Label(controls[1, 1], "Seed")
+    seed_box = Textbox(controls[1, 2]; stored_string = string(SEED),
+                       validator = Int, width = 100)
+    button = Button(controls[1, 3]; label = "Run")
     screen = display(fig)
     running = Ref(false)
 
     function run!()
         running[] && return nothing     # one run at a time
+        # The seed as typed, even if Enter wasn't pressed
+        seed = tryparse(Int, strip(seed_box.displayed_string[]))
+        if isnothing(seed)
+            status.text[] = "The seed must be a whole number"
+            return nothing
+        end
+        seed_box.displayed_string[] = string(seed)
+        seed_box.stored_string[] = string(seed)   # shown as accepted, not pending
         running[] = true
+        Random.seed!(seed)
         n = particles()
         empty!(ax)
         done[] = 0.0
-        status.text[] = "Running with $n particles"
+        status.text[] = "Running with $n particles, seed $seed"
         # Each particle's path so far, and where it is now
         paths = [Point2f[] for _ in 1:n]
         path_obs = [Observable(path) for path in paths]
@@ -224,8 +239,9 @@ function show_window()
             isopen(screen) || return nothing    # closed: nothing to show
             draw!()
             when = round(t, digits = 1)
-            status.text[] = DEAD[] == n ? "$n particles, the last died at time $when" :
-                                          "$n particles, stopped at time $when"
+            status.text[] = DEAD[] == n ?
+                "$n particles, seed $seed: the last died at time $when" :
+                "$n particles, seed $seed: stopped at time $when"
         catch e
             showerror(stderr, e, catch_backtrace())
         finally

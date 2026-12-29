@@ -46,8 +46,8 @@ The open-loop and closed-loop models are Monte Carlo simulations, which
 [Many runs](manual/running.md#Many-runs) introduces. Each takes around 20
 seconds.
 
-Each example is seeded, so it gives the same results every run, except that
-the particle window gives new particles each run. Most examples need
+Each example is seeded, so it gives the same results every run. The two with a
+window have a box to change the seed. Most examples need
 Distributions and Plots. The two with a window, the graphical furnace and the
 interacting particles, need GLMakie instead of Plots (see their headers), and
 the message examples need nothing more. To run one, open Julia in the
