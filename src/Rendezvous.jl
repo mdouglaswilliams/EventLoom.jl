@@ -408,10 +408,9 @@ run, or `nothing`. Throw an `ArgumentError` for anything else in the body.
 """
 function _select_branches(body)
     branches = Tuple{Any, Expr, Any}[]
+    sends = []
     otherwise = nothing
-    exprs(ex) = Meta.isexpr(ex, :block) ?
-        filter(arg -> !(arg isa LineNumberNode), ex.args) : Any[ex]
-    for ex in exprs(body)
+    for ex in _lines(body)
         isnothing(otherwise) ||
             throw(ArgumentError("@select: @else must be the last branch, and " *
                                 "there can be only one"))
@@ -427,7 +426,14 @@ function _select_branches(body)
                                     "begin ... end block"))
             condition, branch = ex.args[3:4]
         end
-        lines = exprs(branch)
+        lines = _lines(branch)
+        if !isempty(lines) && !isnothing(_send_call(lines[1]))
+            branch === ex ||
+                throw(ArgumentError("@select: a branch that starts with @send " *
+                                    "can't have @when, given $ex"))
+            push!(sends, branch)
+            continue
+        end
         !isempty(lines) && _is_macro(lines[1], Symbol("@accept")) ||
             throw(ArgumentError("@select: each branch must start with " *
                                 "@accept, given $ex. A branch of several " *
@@ -443,9 +449,69 @@ function _select_branches(body)
                               $(string(sig))))
         push!(branches, (condition, acceptor, branch))
     end
+    if !isempty(sends)
+        length(sends) == 1 && isempty(branches) ||
+            throw(ArgumentError("@select: a branch that starts with @send " *
+                                "must be the only one, apart from @else"))
+        return sends[1], otherwise
+    end
     isempty(branches) &&
-        throw(ArgumentError("@select: the body needs at least one @accept"))
+        throw(ArgumentError("@select: the body needs at least one @accept " *
+                            "or @send"))
     return branches, otherwise
+end
+
+"The expressions of `ex`, without line numbers, if it is a block, or else `ex`."
+_lines(ex) = Meta.isexpr(ex, :block) ?
+    filter(arg -> !(arg isa LineNumberNode), ex.args) : Any[ex]
+
+"""
+    _send_call(line)
+
+Return the `@send` call that `line`, the first line of a branch of
+[`@select`](@ref), is, as `@send callee message(...)` or `x = @send ...`, or
+`nothing` if it is neither.
+"""
+function _send_call(line)
+    _is_macro(line, Symbol("@send")) && return line
+    Meta.isexpr(line, :(=)) && _is_macro(line.args[2], Symbol("@send")) &&
+        return line.args[2]
+    return nothing
+end
+
+"""
+    _select_send(branch, otherwise)
+
+The code of an [`@select`](@ref) whose only branch, `branch`, starts with
+`@send`, with `otherwise`, the deadline and body of its `@else` branch, or
+`nothing`.
+"""
+function _select_send(branch, otherwise)
+    lines = _lines(branch)
+    call = _send_call(lines[1])
+    # The arguments are the macro's name, a line number, the callee and message
+    length(call.args) == 4 && Meta.isexpr(call.args[4], :call) &&
+        call.args[4].args[1] isa Symbol ||
+        throw(ArgumentError("@select: @send needs a process and a message " *
+                            "such as add(2, 3), given $call"))
+    callee, sig = call.args[3], call.args[4]
+    # The branch, with the response in place of the @send
+    response = gensym("response")
+    first = lines[1] === call ? response : Expr(:(=), lines[1].args[1], response)
+    body = Expr(:block, first, lines[2:end]...)
+    deadline = isnothing(otherwise) ? :nothing : otherwise[1]
+    else_body = isnothing(otherwise) ? nothing : otherwise[2]
+    quote
+        sent, $(esc(response)) = let sender = _own_process("@select")
+            _send_or_else(sender, $(esc(callee)), $(QuoteNode(sig.args[1])),
+                          Any[sender, $(esc.(sig.args[2:end])...)], $deadline)
+        end
+        if sent
+            $(esc(body))
+        else
+            $(esc(else_body))
+        end
+    end
 end
 
 """
@@ -491,6 +557,31 @@ and resumed after it runs `@else` at once, unless a message has come meanwhile.
 The branches are part of the process, like those of an `if`, so they can change
 its variables, and leave a loop around `@select` with `break`.
 
+## Sending with a deadline
+
+    @select begin
+        begin
+            <response> = @send <callee> <name>(<arg>...)
+            <body>
+        end
+        @else in <delay> begin        # or @else now, or @else at <time>
+            <body>
+        end
+    end
+
+With a branch that starts with [`@send`](@ref) instead, by itself or as
+`x = @send ...`, the process sends the message and waits, as `@send` does,
+for `callee` to accept it until the deadline of the `@else` branch. If `callee`
+accepts it by then, at the deadline itself too, the rest of the branch runs
+with the response, and the value of `@select` is the branch's, or the response
+for a `@send` by itself. If not, the message is taken back out of `callee`'s
+queue, and the `@else` body runs instead. `@else now` sends only to a process
+waiting in an `@accept` for the message. Once the message is accepted, the
+sender waits for the response, however long the `@accept` body takes. As with
+`@send`, it is an error if `callee` ends before it accepts the message.
+
+A `@send` branch must be the only branch apart from `@else`, without `@when`.
+
 # Example
 ```julia
 @process buffer(capacity) begin
@@ -517,6 +608,7 @@ end
 """
 macro select(body)
     branches, otherwise = _select_branches(body)
+    branches isa Vector || return _select_send(branches, otherwise)
     conditions = [esc(condition) for (condition, _, _) in branches]
     acceptors = [acceptor for (_, acceptor, _) in branches]
     # if ndx == 1 ... elseif ndx == 2 ... else the last one, which is the @else
@@ -543,7 +635,8 @@ Put the message `name(args...)` in the queue of `callee`, wake `callee` if it
 is waiting in [`@accept`](@ref) for it, and wait in `sender`, in the
 `:delayed` state, until it is accepted. Return the response.
 """
-function _send(sender::Process, callee::Process, name::Symbol, args::Vector{Any})
+function _send(sender::Process, callee::Process, name::Symbol, args::Vector{Any},
+               deadline::Union{Nothing, Float64} = nothing)
     callee === sender &&
         throw(ArgumentError("$sender can't send $name to itself"))
     callee.state === :terminated &&
@@ -552,11 +645,83 @@ function _send(sender::Process, callee::Process, name::Symbol, args::Vector{Any}
     push!(callee.queue, message)
     sender.sending = (callee, message)
     _accepts(callee, name) && schedule_immediate(callee.notice)
-    process_state!(sender, :delayed)
-    _pause!(sender)
+    timer = nothing
+    if !isnothing(deadline) && deadline < Inf
+        timer = SendTimer(sender, message, true)
+        schedule(_sim(), Notice(deadline, timer))
+    end
+    try
+        process_state!(sender, :delayed)
+        _pause!(sender)
+    finally
+        # However the wait ends, its deadline no longer matters
+        isnothing(timer) || (timer.live = false)
+    end
     response = sender.response
     response isa FailedMessage && throw(response.exception)
     return response
+end
+
+"""
+    NotAccepted()
+
+The response to a message that [`SendTimer`](@ref) took back because it wasn't
+accepted by the deadline of an `@else` branch.
+"""
+struct NotAccepted end
+
+"""
+    SendTimer(process, message)
+
+An element on the future event list at the deadline of the `@else` branch of an
+[`@select`](@ref) with a `@send` branch. It is live until `process` gets the
+response to `message`, or gives up, and then stale and skipped, so it doesn't
+keep a run going.
+"""
+mutable struct SendTimer <: ActiveElement
+    const process::Process
+    const message::Message
+    live::Bool
+end
+
+_is_live(timer::SendTimer) = timer.live
+
+"""
+    _expire!(sim::Simulation, timer::SendTimer)
+
+Take back the message of `timer`, whose `@else` deadline has come, and let its
+sender continue now, if the message is still waiting in the callee's queue.
+Return whether it was. Once accepted, the message is answered, however long that
+takes.
+"""
+function _expire!(sim::Simulation, timer::SendTimer)
+    timer.live = false
+    sender, message = timer.process, timer.message
+    sending = sender.sending
+    !isnothing(sending) && sending[2] === message || return false
+    queue = sending[1].queue
+    ndx = findfirst(queued -> queued === message, queue)
+    isnothing(ndx) && return false
+    deleteat!(queue, ndx)
+    sender.sending = nothing
+    sender.response = NotAccepted()
+    schedule_now(sim, sender.notice)
+    return true
+end
+
+"""
+    _send_or_else(sender::Process, callee::Process, name::Symbol,
+                  args::Vector{Any}, deadline)
+
+Send as [`@send`](@ref) does, but take the message back if `callee` hasn't
+accepted it by `deadline`, if that isn't `nothing`. Return `(true, response)`,
+or `(false, nothing)` if it was taken back.
+"""
+function _send_or_else(sender::Process, callee::Process, name::Symbol,
+                       args::Vector{Any}, deadline::Union{Nothing, Float64})
+    response = _send(sender, callee, name, args, deadline)
+    response isa NotAccepted && return (false, nothing)
+    return (true, response)
 end
 
 """
@@ -572,7 +737,9 @@ it, so sending doesn't disturb a process that is working, holding or
 suspended. Sending to a process that has terminated, or to the sending process
 itself, throws an `ArgumentError`. So does a message that isn't answered
 because `callee` ends first, for any reason, or because an error ends the body of
-its `@accept`. The sender can catch it and carry on.
+its `@accept`. The sender can catch it and carry on. To give up if `callee`
+hasn't accepted the message by a deadline, send it in an [`@select`](@ref) with
+an `@else` branch.
 
 The arguments must match the signature in the `@accept`, or in one of the branches
 of an [`@select`](@ref). If they don't, `@send` throws an `ArgumentError`, and

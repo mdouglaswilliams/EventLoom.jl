@@ -75,7 +75,7 @@ mutable struct Simulation
     resources::Base.IdSet{Any}       # Resource is defined later
     pending_waits::Vector{Any}       # of PendingWaits, also defined later
     waiting_activities::Vector{WaitingActivity}
-    expired::Vector{Any}             # of RequestTimers and SelectTimers, defined later
+    expired::Vector{Any}             # of RequestTimers, SelectTimers and SendTimers, defined later
     visits::Base.IdSet{Any}          # of Visits, defined later
     processes::Base.IdSet{Any}       # of Processes
     started::UInt64

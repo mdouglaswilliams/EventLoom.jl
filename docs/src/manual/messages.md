@@ -184,7 +184,59 @@ The time is counted from when the process reaches `@select`, so the desk closes
 - Messages that came for closed branches, or for other names, stay in the queue,
   as without `@else`.
 
-[Select-Accept-Bounded-Buffer.jl](../examples.md) is a longer example.
+### Giving up on a send
+
+A sender can limit its wait too. In an `@select` whose only branch starts with
+`@send`, the `@else` branch runs if the message hasn't been accepted by its
+deadline, and the message is taken back. Here customers wait for a clerk, each
+for as long as their patience lasts:
+
+```@example messages
+@process clerk() begin
+    while true
+        @accept caller serve(name) begin
+            work(3.0)
+            println(current_time(), ": served ", name)
+        end
+    end
+end
+
+@process customer(clerk, name, patience) begin
+    @select begin
+        @send clerk serve(name)
+        @else in patience begin
+            println(current_time(), ": ", name, " gives up")
+        end
+    end
+end
+
+@simulation begin
+    c = clerk()
+    @schedule at 0.0 c
+    @schedule at 0.0 customer(c, "Ann", 2.0)
+    @schedule at 1.0 customer(c, "Bob", 1.0)
+    @schedule at 1.0 customer(c, "Cy", 5.0)
+    start_simulation()
+end
+```
+
+The clerk is busy with Ann until 3, so Bob gives up at 2. Cy's message is
+accepted at 3, before Cy's deadline at 6, so Cy waits for the answer, though
+it comes only at 6.
+
+- The branch can start with `x = @send ...`, to use the response in the rest of
+  the branch. A `@send` by itself gives the response as the value of `@select`.
+- A message accepted at the deadline itself is answered.
+- Once its message is accepted, the sender waits for the response, however long
+  the `@accept` body takes.
+- `@else now` sends only to a process that is waiting in an `@accept` for the
+  message.
+- It is still an error if the callee ends before it accepts the message.
+- The `@send` branch must be the only one apart from `@else`, without `@when`.
+
+[Select-Accept-Bounded-Buffer.jl](../examples.md) is a longer example of
+`@select`, and [Select-Send-With-Timeout.jl](../examples.md) of a send with a
+deadline.
 
 DataFramesMeta.jl also exports a macro called `@select`. If a model uses both
 packages, say which one you mean with `using EventLoom: @select`, and write the

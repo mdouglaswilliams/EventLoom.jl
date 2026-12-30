@@ -10,6 +10,10 @@ such as 0.2.0, can break existing models.
 - `@select` can end with an `@else` branch, as in the Racket Simulation
   Collection's `select`: `@else now`, `@else in delay` or `@else at time`. If no
   open branch has a message by then, the `@else` branch runs instead.
+- An `@select` whose only branch starts with `@send` gives the sender a
+  deadline, set by its `@else` branch. If the message hasn't been accepted by
+  then, it is taken back, and the `@else` branch runs instead. The new example
+  Select-Send-With-Timeout.jl uses it.
 
 ## [0.2.0] - 2026-12-27
 

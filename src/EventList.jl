@@ -46,6 +46,7 @@ function _live(entry::HeapEntry)
     element isa Process && return entry.notice.seq == entry.seq
     element isa RequestTimer && return _is_live(element)
     element isa SelectTimer && return _is_live(element)
+    element isa SendTimer && return _is_live(element)
     return true
 end
 

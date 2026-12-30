@@ -461,11 +461,13 @@ end
     _expire_timers!(sim::Simulation)
 
 Act on the first timer that is due and still live: a [`RequestTimer`](@ref)
-whose patience has run out, or a [`SelectTimer`](@ref) whose `@else` deadline
-has come (see `_expire!`). Return `false` if none does anything.
+whose patience has run out, or a [`SelectTimer`](@ref) or
+[`SendTimer`](@ref) whose `@else` deadline has come (see `_expire!`). Return
+`false` if none does anything.
 
 The main loop calls it when nothing else is due at the current time, so a process
-whose units are freed, or that is sent a message, at that very time gets them.
+whose units are freed, that is sent a message, or whose message is accepted, at
+that very time gets them.
 """
 function _expire_timers!(sim::Simulation)
     while !isempty(sim.expired)
@@ -561,7 +563,8 @@ function _run!(sim::Simulation, until::Float64)
                 sim.error = nothing
                 throw(err)
             end
-        elseif element isa RequestTimer || element isa SelectTimer
+        elseif element isa RequestTimer || element isa SelectTimer ||
+               element isa SendTimer
             # Nothing in the model has changed yet, so no monitor call
             push!(sim.expired, element)
             sim.notice = nothing
