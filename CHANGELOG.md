@@ -7,6 +7,10 @@ such as 0.2.0, can break existing models.
 
 ## [Unreleased]
 
+- A new example, Harbor-Model-Messages.jl: the harbor model with messages between
+  processes, `@send`, `@accept` and `@select` with `@else`, instead of `interrupt`,
+  `resume` and `suspend`.
+
 ## [0.2.1] - 2026-12-30
 
 Deadlines for messages. Models written for 0.2.0 run unchanged.
