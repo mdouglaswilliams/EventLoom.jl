@@ -129,6 +129,9 @@ end
     if isnothing(teller)
         enqueue!(teller_queue, customer)
     else
+        # Busy from now, not from when service runs, so that nothing else
+        # due now can be given the same teller
+        teller.serving = customer
         @schedule now service(teller, customer)
     end
 end
