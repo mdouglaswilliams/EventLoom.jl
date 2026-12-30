@@ -5,6 +5,12 @@ Changes that affect models are listed here for each release. The format follows
 [Semantic Versioning](https://semver.org/). Until 1.0.0, a new minor version,
 such as 0.2.0, can break existing models.
 
+## [Unreleased]
+
+- `@select` can end with an `@else` branch, as in the Racket Simulation
+  Collection's `select`: `@else now`, `@else in delay` or `@else at time`. If no
+  open branch has a message by then, the `@else` branch runs instead.
+
 ## [0.2.0] - 2026-12-27
 
 Continuous (hybrid) simulation. Models written for 0.1.0 run unchanged.

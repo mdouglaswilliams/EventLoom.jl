@@ -300,28 +300,20 @@ end
 _is_live(timer::RequestTimer) = timer.queued.timer === timer
 
 """
-    _end_patience!(sim::Simulation)
+    _expire!(sim::Simulation, timer::RequestTimer)
 
-Make the first process whose patience has run out give up its request, and
-continue now. Return `false` if there is none.
-
-The main loop calls it when nothing else is due at the current time, so a process
-whose units are freed at that very time gets them.
+Make the process whose patience `timer` measures give up its request, and
+continue now. Return `true`.
 """
-function _end_patience!(sim::Simulation)
-    while !isempty(sim.expired)
-        timer = popfirst!(sim.expired)
-        _is_live(timer) || continue
-        resource, queued = timer.resource, timer.queued
-        _remove_queued!(resource, findfirst(q -> q === queued, resource.queue))
-        queued.gave_up = true
-        _record_abandoned!(resource, queued)
-        schedule_now(sim, queued.process.notice)
-        # It may have been holding up processes that need fewer units
-        _serve_queue!(resource)
-        return true
-    end
-    return false
+function _expire!(sim::Simulation, timer::RequestTimer)
+    resource, queued = timer.resource, timer.queued
+    _remove_queued!(resource, findfirst(q -> q === queued, resource.queue))
+    queued.gave_up = true
+    _record_abandoned!(resource, queued)
+    schedule_now(sim, queued.process.notice)
+    # It may have been holding up processes that need fewer units
+    _serve_queue!(resource)
+    return true
 end
 
 """

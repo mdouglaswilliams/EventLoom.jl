@@ -128,7 +128,61 @@ continues first.
   again while it waits, unlike those of an [activity](activities.md). They
   normally depend on the process's own variables, like `items`.
 - It is an error if no condition is true and every branch has one, because the
-  process would wait forever.
+  process would wait forever, unless there is an `@else` branch (see below).
+
+### Not waiting for ever
+
+An `@else` branch, last in `@select`, says how long to wait. If no open branch
+has a message by then, the `@else` branch runs instead. Here a help desk
+answers questions until it has had none for 5 time units:
+
+```@example messages
+@process help_desk() begin
+    while true
+        @select begin
+            @accept caller ask(question) begin
+                println(current_time(), ": answers ", question)
+            end
+            @else in 5.0 begin
+                println(current_time(), ": no questions for 5, so it closes")
+                break
+            end
+        end
+    end
+end
+
+@process asker(desk, question, delay) begin
+    work(delay)
+    @send desk ask(question)
+end
+
+@simulation begin
+    desk = help_desk()
+    @schedule at 0.0 desk
+    @schedule at 0.0 asker(desk, "where?", 1.0)
+    @schedule at 0.0 asker(desk, "when?", 4.0)
+    start_simulation()
+end
+```
+
+The time is counted from when the process reaches `@select`, so the desk closes
+5 after the last question.
+
+| Branch | Runs if no open branch has a message |
+|:-------|:-------------------------------------|
+| `@else now` | at once: it takes a message already waiting, but doesn't wait |
+| `@else in delta` | after `delta` |
+| `@else at time` | at `time`, which can't be earlier than the current time |
+
+- A message sent at the deadline itself is still accepted.
+- With an `@else` branch, it isn't an error if no condition is true: the
+  process waits until the deadline, and then runs `@else`.
+- The deadline is a fixed time. A process taken out of the wait with
+  [`interrupt`](@ref) keeps it: resumed before then, it waits for the rest of
+  the time, and resumed later, it takes a message that has come meanwhile, or
+  else runs `@else` at once.
+- Messages that came for closed branches, or for other names, stay in the queue,
+  as without `@else`.
 
 [Select-Accept-Bounded-Buffer.jl](../examples.md) is a longer example.
 

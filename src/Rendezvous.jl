@@ -264,39 +264,106 @@ macro accept(caller::Symbol, sig, body)
 end
 
 """
-    _select(process::Process, acceptors::Vector{Acceptor}, open::Tuple)
+    SelectTimer(process)
+
+An element on the future event list at the deadline of the `@else` branch of an
+[`@select`](@ref) that `process` is waiting in. It is live until that `@select`
+ends, however it ends, and then stale and skipped, so it doesn't keep a run
+going.
+"""
+mutable struct SelectTimer <: ActiveElement
+    const process::Process
+    live::Bool
+end
+
+_is_live(timer::SelectTimer) = timer.live
+
+"""
+    _expire!(sim::Simulation, timer::SelectTimer)
+
+Let the process of `timer`, whose `@else` deadline has come, continue now, if
+it is still waiting. Return whether it was. An interrupted process gives up when
+it is resumed instead.
+"""
+function _expire!(sim::Simulation, timer::SelectTimer)
+    timer.live = false
+    process = timer.process
+    (process.state === :accepting && isnothing(process.scheduled_in)) ||
+        return false
+    schedule_now(sim, process.notice)
+    return true
+end
+
+"The deadline of `@else in delta`: `delta` from now."
+function _else_in(delta)
+    delta isa Real && !isnan(delta) && delta >= 0 ||
+        throw(ArgumentError("@else in needs a delay of 0 or more, got $delta"))
+    return current_time() + Float64(delta)
+end
+
+"The deadline of `@else at time`, which can't be earlier than now."
+function _else_at(time)
+    time isa Real && !isnan(time) && time >= current_time() ||
+        throw(ArgumentError("@else at needs a time no earlier than the current " *
+                            "time, $(current_time()), got $time"))
+    return Float64(time)
+end
+
+"""
+    _select(process::Process, acceptors::Vector{Acceptor}, open::Tuple,
+            deadline = nothing)
 
 Wait until a message that an open branch of [`@select`](@ref) accepts is in the
 queue of `process`, and return the number of that branch. `acceptors` has what
 each branch accepts, and `open` the values of the conditions.
 The message goes to the front of the queue, for the `@accept` in the branch to
 take.
+
+With a `deadline`, the time of an `@else` branch, return 0 instead if no such
+message is there by then. A message sent at the deadline is still taken.
 """
-function _select(process::Process, acceptors::Vector{Acceptor}, open::Tuple)
+function _select(process::Process, acceptors::Vector{Acceptor}, open::Tuple,
+                 deadline::Union{Nothing, Float64} = nothing)
     for value in open
         value isa Bool ||
             throw(ArgumentError("@select: a @when condition must be true or " *
                                 "false, got $value"))
     end
-    any(open) ||
+    any(open) || (!isnothing(deadline) && deadline < Inf) ||
         error("@select: no @when condition is true, so $(process.name) would " *
               "wait forever")
     process.acceptors = acceptors[collect(open)]
-    while true
-        found = _find_message!(process, acceptors, open)
-        if !isnothing(found)
-            message, ndx = found
-            # To the front, so the branch's @accept takes it without looking at
-            # the others, which other branches may accept
-            queue = process.queue
-            if first(queue) !== message
-                deleteat!(queue, findfirst(==(message), queue))
-                pushfirst!(queue, message)
+    timer = nothing
+    try
+        while true
+            found = _find_message!(process, acceptors, open)
+            if !isnothing(found)
+                message, ndx = found
+                # To the front, so the branch's @accept takes it without looking
+                # at the others, which other branches may accept
+                queue = process.queue
+                if first(queue) !== message
+                    deleteat!(queue, findfirst(==(message), queue))
+                    pushfirst!(queue, message)
+                end
+                return ndx
             end
-            return ndx
+            if !isnothing(deadline)
+                if current_time() >= deadline
+                    process.acceptors = Acceptor[]      # it no longer waits
+                    return 0
+                end
+                if isnothing(timer) && deadline < Inf
+                    timer = SelectTimer(process, true)
+                    schedule(_sim(), Notice(deadline, timer))
+                end
+            end
+            process_state!(process, :accepting)
+            _pause!(process)
         end
-        process_state!(process, :accepting)
-        _pause!(process)
+    finally
+        # However it ends, its deadline no longer matters
+        isnothing(timer) || (timer.live = false)
     end
 end
 
@@ -307,17 +374,51 @@ _is_macro(ex, name::Symbol) =
                              ex.args[1].args[end] == QuoteNode(name)))
 
 """
+    _else_branch(ex)
+
+Return the deadline expression and the body of the `@else` branch `ex` of an
+[`@select`](@ref). Throw an `ArgumentError` if it isn't `@else now`, `@else in
+delta` or `@else at time`, followed by a `begin ... end` block.
+"""
+function _else_branch(ex)
+    # The arguments are the macro's name, a line number, and the rest
+    args = ex.args[3:end]
+    usage = "@select: @else takes now, in <delay> or at <time>, then a " *
+            "begin ... end block, given $ex"
+    if length(args) == 2 && args[1] === :now
+        deadline, body = :(current_time()), args[2]
+    elseif length(args) == 3 && args[1] === :in
+        deadline, body = :(_else_in($(esc(args[2])))), args[3]
+    elseif length(args) == 3 && args[1] === :at
+        deadline, body = :(_else_at($(esc(args[2])))), args[3]
+    else
+        throw(ArgumentError(usage))
+    end
+    Meta.isexpr(body, :block) || throw(ArgumentError(usage))
+    return deadline, body
+end
+
+"""
     _select_branches(body)
 
 Split the body of [`@select`](@ref) into its branches, each a tuple of the
-condition, an expression for its [`Acceptor`](@ref), and the expression to run. Throw an
-`ArgumentError` for anything else in the body.
+condition, an expression for its [`Acceptor`](@ref), and the expression to run,
+and its `@else` branch, a tuple of the deadline expression and the expression to
+run, or `nothing`. Throw an `ArgumentError` for anything else in the body.
 """
 function _select_branches(body)
     branches = Tuple{Any, Expr, Any}[]
+    otherwise = nothing
     exprs(ex) = Meta.isexpr(ex, :block) ?
         filter(arg -> !(arg isa LineNumberNode), ex.args) : Any[ex]
     for ex in exprs(body)
+        isnothing(otherwise) ||
+            throw(ArgumentError("@select: @else must be the last branch, and " *
+                                "there can be only one"))
+        if _is_macro(ex, Symbol("@else"))
+            otherwise = _else_branch(ex)
+            continue
+        end
         condition, branch = true, ex
         if _is_macro(ex, Symbol("@when"))
             # The arguments are the macro's name, a line number, and the rest
@@ -344,7 +445,7 @@ function _select_branches(body)
     end
     isempty(branches) &&
         throw(ArgumentError("@select: the body needs at least one @accept"))
-    return branches
+    return branches, otherwise
 end
 
 """
@@ -354,6 +455,9 @@ end
             <body>
         end
         ...
+        @else in <delay> begin        # optional; or @else now, or @else at <time>
+            <body>
+        end
     end
 
 Accept one message, of any of several kinds, and run the branch that accepts
@@ -372,7 +476,17 @@ it.
 The conditions are checked once, when the process reaches `@select`, and not
 again while it waits, unlike the `@when` of an [`@activity`](@ref). They must
 be `true` or `false`, and normally depend on the process's own variables. It is
-an error if no branch is open, as the process would wait forever.
+an error if no branch is open, as the process would wait forever, unless there
+is an `@else` branch.
+
+An `@else` branch, which must be the last, limits the wait. If no open branch
+has a message by its time, the `@else` body runs instead, and gives the value of
+`@select`. `@else now` doesn't wait at all, but takes a message that is already
+waiting. `@else in delay` waits for `delay` from when the process reaches
+`@select`, and `@else at time` until `time`, which can't be earlier than the
+current time. A message sent at the deadline itself is still accepted. The
+deadline is fixed: a process taken out of the wait with [`interrupt`](@ref)
+and resumed after it runs `@else` at once, unless a message has come meanwhile.
 
 The branches are part of the process, like those of an `if`, so they can change
 its variables, and leave a loop around `@select` with `break`.
@@ -393,23 +507,31 @@ its variables, and leave a loop around `@select` with `break`.
                     popfirst!(items)
                 end
             end
+            @else in 60.0 begin
+                break                   # idle for an hour: close
+            end
         end
     end
 end
 ```
 """
 macro select(body)
-    branches = _select_branches(body)
+    branches, otherwise = _select_branches(body)
     conditions = [esc(condition) for (condition, _, _) in branches]
     acceptors = [acceptor for (_, acceptor, _) in branches]
-    # if ndx == 1 ... elseif ndx == 2 ... else the last one
-    chain = esc(branches[end][3])
-    for i in length(branches)-1:-1:1
+    # if ndx == 1 ... elseif ndx == 2 ... else the last one, which is the @else
+    # branch, number 0, if there is one
+    last = isnothing(otherwise) ? length(branches) : length(branches) + 1
+    chain = isnothing(otherwise) ? esc(branches[end][3]) : esc(otherwise[2])
+    for i in last-1:-1:1
         chain = Expr(:if, :(ndx == $i), esc(branches[i][3]), chain)
     end
+    deadline = isnothing(otherwise) ? :nothing : otherwise[1]
     quote
-        ndx = _select(_own_process("@select"), Acceptor[$(acceptors...)],
-                      ($(conditions...),))
+        ndx = let process = _own_process("@select")
+            _select(process, Acceptor[$(acceptors...)], ($(conditions...),),
+                    $deadline)
+        end
         $chain
     end
 end
