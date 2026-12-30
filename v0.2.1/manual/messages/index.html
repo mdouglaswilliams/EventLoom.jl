@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Messages · EventLoom.jl</title><meta name="title" content="Messages · EventLoom.jl"/><meta property="og:title" content="Messages · EventLoom.jl"/><meta property="twitter:title" content="Messages · EventLoom.jl"/><meta name="description" content="Documentation for EventLoom.jl."/><meta property="og:description" content="Documentation for EventLoom.jl."/><meta property="twitter:description" content="Documentation for EventLoom.jl."/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">EventLoom.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><a class="tocitem" href="../../background/">Background</a></li><li><span class="tocitem">Manual</span><ul><li><a class="tocitem" href="../events/">Events and scheduling</a></li><li><a class="tocitem" href="../activities/">Activities</a></li><li><a class="tocitem" href="../processes/">Processes</a></li><li class="is-active"><a class="tocitem" href>Messages</a><ul class="internal"><li><a class="tocitem" href="#Choosing-between-messages"><span>Choosing between messages</span></a></li></ul></li><li><a class="tocitem" href="../resources/">Resources</a></li><li><a class="tocitem" href="../statistics/">Statistics and plotting</a></li><li><a class="tocitem" href="../continuous/">Continuous models</a></li><li><a class="tocitem" href="../running/">Running a simulation</a></li></ul></li><li><a class="tocitem" href="../../how-it-works/">How it works</a></li><li><a class="tocitem" href="../../examples/">Examples</a></li><li><a class="tocitem" href="../../api/">API reference</a></li><li><a class="tocitem" href="../../internals/">Internals</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Manual</a></li><li class="is-active"><a href>Messages</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Messages</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/EventLoom.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/docs/src/manual/messages.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Messages-between-processes"><a class="docs-heading-anchor" href="#Messages-between-processes">Messages between processes</a><a id="Messages-between-processes-1"></a><a class="docs-heading-anchor-permalink" href="#Messages-between-processes" title="Permalink"></a></h1><p><a href="../processes/">Processes</a> can send each other messages with <a href="../../api/#EventLoom.@send"><code>@send</code></a> and <a href="../../api/#EventLoom.@accept"><code>@accept</code></a>.</p><p>The two processes meet: the sender waits until the other process accepts the message, and a process that reaches <code>@accept</code> waits until there is a message to accept. The body of <code>@accept</code> can take simulated time, and its value goes back to the sender as the value of <code>@send</code>. Here a clerk takes 1 time unit to answer each question:</p><pre><code class="language-julia hljs">using EventLoom
+
+@process clerk(n) begin
+    for _ in 1:n
+        @accept caller price(item, quantity) begin
+            work(1.0)
+            quantity * length(item)
+        end
+    end
+end
+
+@process buyer(item, quantity, seller) begin
+    println(current_time(), &quot;: asks about &quot;, item)
+    cost = @send seller price(item, quantity)
+    println(current_time(), &quot;: &quot;, item, &quot; costs &quot;, cost)
+end
+
+@simulation begin
+    seller = clerk(2)
+    @schedule at 0.0 seller
+    @schedule at 1.0 buyer(&quot;tea&quot;, 2, seller)
+    @schedule at 1.5 buyer(&quot;coffee&quot;, 1, seller)
+    start_simulation()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">1.0: asks about tea
+1.5: asks about coffee
+2.0: tea costs 6
+3.0: coffee costs 6</code></pre><ul><li><code>caller</code> is set to the process that sent the message.</li><li><code>return x</code> in the body ends only the body, and sends <code>x</code> back. The process goes on after the <code>@accept</code>. Elsewhere in a process, <code>return</code> ends the process.</li><li>Without a body, as in <code>@accept caller ping()</code>, the sender continues as soon as its message is accepted, and gets <code>nothing</code> back.</li><li>The arguments must match the signature in the <code>@accept</code>, including any types. If they don&#39;t, the sender gets an <code>ArgumentError</code>, and the other process goes on waiting.</li><li>Messages with the same name are accepted in the order they were sent. Messages with other names stay in the queue for a later <code>@accept</code>.</li><li>Sending doesn&#39;t disturb a process that is working, holding or suspended. The message waits until that process reaches an <code>@accept</code> for it.</li><li>Sending to a process that has terminated, or to the sender itself, throws an <code>ArgumentError</code>. So does a message that never gets its answer, because the other process ends first or an error ends the body of the <code>@accept</code>. The sender can catch it and carry on.</li></ul><p><a href="../../examples/">Simple-Send-Accept.jl</a> uses messages to share a lock between ten processes.</p><h2 id="Choosing-between-messages"><a class="docs-heading-anchor" href="#Choosing-between-messages">Choosing between messages</a><a id="Choosing-between-messages-1"></a><a class="docs-heading-anchor-permalink" href="#Choosing-between-messages" title="Permalink"></a></h2><p><a href="../../api/#EventLoom.@select"><code>@select</code></a> accepts one message of several kinds. Each branch starts with an <code>@accept</code>, and <code>@when</code> gives the condition for it. This store has room for 2 items, so it accepts <code>put</code> while there is room, and <code>take</code> while it has something to give:</p><pre><code class="language-julia hljs">@process store(capacity) begin
+    items = []
+    while true
+        @select begin
+            @when length(items) &lt; capacity begin
+                @accept caller put(item) begin
+                    push!(items, item)
+                end
+            end
+            @when !isempty(items) begin
+                @accept caller take() begin
+                    popfirst!(items)
+                end
+            end
+            begin
+                @accept caller close()
+                break
+            end
+        end
+    end
+    println(current_time(), &quot;: the store closes&quot;)
+end
+
+@process maker(shop) begin
+    for item in (&quot;cup&quot;, &quot;plate&quot;, &quot;bowl&quot;)
+        @send shop put(item)
+        println(current_time(), &quot;: put the &quot;, item)
+    end
+end
+
+@process taker(shop) begin
+    for _ in 1:3
+        work(1.0)
+        println(current_time(), &quot;: took the &quot;, @send shop take())
+    end
+    @send shop close()
+end
+
+@simulation begin
+    shop = store(2)
+    @schedule at 0.0 shop
+    @schedule at 0.0 maker(shop)
+    @schedule at 0.0 taker(shop)
+    start_simulation()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">0.0: put the cup
+0.0: put the plate
+1.0: put the bowl
+1.0: took the cup
+2.0: took the plate
+3.0: took the bowl
+3.0: the store closes</code></pre><p>The bowl has to wait until the cup has been taken. Both happen at 1.0: the store accepts <code>take</code> and then <code>put</code> without a pause, and the sender it accepted last continues first.</p><ul><li>A branch without <code>@when</code>, such as the one for <code>close</code>, is always open. It needs the <code>begin ... end</code> around it only if more lines follow the <code>@accept</code>.</li><li>The process takes the message that was sent first of those an open branch accepts, and waits if there is none. The others stay in the queue.</li><li>Branches can accept the same name with different arguments, such as <code>put(x)</code> and <code>put(x, y)</code>.</li><li>The rest of the branch runs after the message has been accepted. It is part of the process, so <code>break</code> leaves the loop here.</li><li>The conditions are checked once, when the process reaches <code>@select</code>, and not again while it waits, unlike those of an <a href="../activities/">activity</a>. They normally depend on the process&#39;s own variables, like <code>items</code>.</li><li>It is an error if no condition is true and every branch has one, because the process would wait forever, unless there is an <code>@else</code> branch (see below).</li></ul><h3 id="Not-waiting-for-ever"><a class="docs-heading-anchor" href="#Not-waiting-for-ever">Not waiting for ever</a><a id="Not-waiting-for-ever-1"></a><a class="docs-heading-anchor-permalink" href="#Not-waiting-for-ever" title="Permalink"></a></h3><p>An <code>@else</code> branch, last in <code>@select</code>, says how long to wait. If no open branch has a message by then, the <code>@else</code> branch runs instead. Here a help desk answers questions until it has had none for 5 time units:</p><pre><code class="language-julia hljs">@process help_desk() begin
+    while true
+        @select begin
+            @accept caller ask(question) begin
+                println(current_time(), &quot;: answers &quot;, question)
+            end
+            @else in 5.0 begin
+                println(current_time(), &quot;: no questions for 5, so it closes&quot;)
+                break
+            end
+        end
+    end
+end
+
+@process asker(desk, question, delay) begin
+    work(delay)
+    @send desk ask(question)
+end
+
+@simulation begin
+    desk = help_desk()
+    @schedule at 0.0 desk
+    @schedule at 0.0 asker(desk, &quot;where?&quot;, 1.0)
+    @schedule at 0.0 asker(desk, &quot;when?&quot;, 4.0)
+    start_simulation()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">1.0: answers where?
+4.0: answers when?
+9.0: no questions for 5, so it closes</code></pre><p>The time is counted from when the process reaches <code>@select</code>, so the desk closes 5 after the last question.</p><table><tr><th style="text-align: left">Branch</th><th style="text-align: left">Runs if no open branch has a message</th></tr><tr><td style="text-align: left"><code>@else now</code></td><td style="text-align: left">at once: it takes a message already waiting, but doesn&#39;t wait</td></tr><tr><td style="text-align: left"><code>@else in delta</code></td><td style="text-align: left">after <code>delta</code></td></tr><tr><td style="text-align: left"><code>@else at time</code></td><td style="text-align: left">at <code>time</code>, which can&#39;t be earlier than the current time</td></tr></table><ul><li>A message sent at the deadline itself is still accepted.</li><li>With an <code>@else</code> branch, it isn&#39;t an error if no condition is true: the process waits until the deadline, and then runs <code>@else</code>.</li><li>The deadline is a fixed time. A process taken out of the wait with <a href="../../api/#EventLoom.interrupt"><code>interrupt</code></a> keeps it: resumed before then, it waits for the rest of the time, and resumed later, it takes a message that has come meanwhile, or else runs <code>@else</code> at once.</li><li>Messages that came for closed branches, or for other names, stay in the queue, as without <code>@else</code>.</li></ul><h3 id="Giving-up-on-a-send"><a class="docs-heading-anchor" href="#Giving-up-on-a-send">Giving up on a send</a><a id="Giving-up-on-a-send-1"></a><a class="docs-heading-anchor-permalink" href="#Giving-up-on-a-send" title="Permalink"></a></h3><p>A sender can limit its wait too. In an <code>@select</code> whose only branch starts with <code>@send</code>, the <code>@else</code> branch runs if the message hasn&#39;t been accepted by its deadline, and the message is taken back. Here customers wait for a clerk, each for as long as their patience lasts:</p><pre><code class="language-julia hljs">@process clerk() begin
+    while true
+        @accept caller serve(name) begin
+            work(3.0)
+            println(current_time(), &quot;: served &quot;, name)
+        end
+    end
+end
+
+@process customer(clerk, name, patience) begin
+    @select begin
+        @send clerk serve(name)
+        @else in patience begin
+            println(current_time(), &quot;: &quot;, name, &quot; gives up&quot;)
+        end
+    end
+end
+
+@simulation begin
+    c = clerk()
+    @schedule at 0.0 c
+    @schedule at 0.0 customer(c, &quot;Ann&quot;, 2.0)
+    @schedule at 1.0 customer(c, &quot;Bob&quot;, 1.0)
+    @schedule at 1.0 customer(c, &quot;Cy&quot;, 5.0)
+    start_simulation()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">2.0: Bob gives up
+3.0: served Ann
+6.0: served Cy</code></pre><p>The clerk is busy with Ann until 3, so Bob gives up at 2. Cy&#39;s message is accepted at 3, before Cy&#39;s deadline at 6, so Cy waits for the answer, though it comes only at 6.</p><ul><li>The branch can start with <code>x = @send ...</code>, to use the response in the rest of the branch. A <code>@send</code> by itself gives the response as the value of <code>@select</code>.</li><li>A message accepted at the deadline itself is answered.</li><li>Once its message is accepted, the sender waits for the response, however long the <code>@accept</code> body takes.</li><li><code>@else now</code> sends only to a process that is waiting in an <code>@accept</code> for the message.</li><li>It is still an error if the callee ends before it accepts the message.</li><li>The <code>@send</code> branch must be the only one apart from <code>@else</code>, without <code>@when</code>.</li></ul><p><a href="../../examples/">Select-Accept-Bounded-Buffer.jl</a> is a longer example of <code>@select</code>, and <a href="../../examples/">Select-Send-With-Timeout.jl</a> of a send with a deadline.</p><p>DataFramesMeta.jl also exports a macro called <code>@select</code>. If a model uses both packages, say which one you mean with <code>using EventLoom: @select</code>, and write the other as <code>DataFramesMeta.@select</code>.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../processes/">« Processes</a><a class="docs-footer-nextpage" href="../resources/">Resources »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 30 December 2026 06:37">Wednesday 30 December 2026</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

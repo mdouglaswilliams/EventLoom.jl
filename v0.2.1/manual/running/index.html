@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Running a simulation · EventLoom.jl</title><meta name="title" content="Running a simulation · EventLoom.jl"/><meta property="og:title" content="Running a simulation · EventLoom.jl"/><meta property="twitter:title" content="Running a simulation · EventLoom.jl"/><meta name="description" content="Documentation for EventLoom.jl."/><meta property="og:description" content="Documentation for EventLoom.jl."/><meta property="twitter:description" content="Documentation for EventLoom.jl."/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">EventLoom.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><a class="tocitem" href="../../background/">Background</a></li><li><span class="tocitem">Manual</span><ul><li><a class="tocitem" href="../events/">Events and scheduling</a></li><li><a class="tocitem" href="../activities/">Activities</a></li><li><a class="tocitem" href="../processes/">Processes</a></li><li><a class="tocitem" href="../messages/">Messages</a></li><li><a class="tocitem" href="../resources/">Resources</a></li><li><a class="tocitem" href="../statistics/">Statistics and plotting</a></li><li><a class="tocitem" href="../continuous/">Continuous models</a></li><li class="is-active"><a class="tocitem" href>Running a simulation</a><ul class="internal"><li><a class="tocitem" href="#Simulations"><span>Simulations</span></a></li><li><a class="tocitem" href="#Stopping-a-simulation"><span>Stopping a simulation</span></a></li><li><a class="tocitem" href="#Running-until-a-given-time"><span>Running until a given time</span></a></li><li><a class="tocitem" href="#Warming-up"><span>Warming up</span></a></li><li><a class="tocitem" href="#Tracing"><span>Tracing</span></a></li><li><a class="tocitem" href="#Monitoring-a-run"><span>Monitoring a run</span></a></li><li><a class="tocitem" href="#Repeatable-runs"><span>Repeatable runs</span></a></li><li><a class="tocitem" href="#Many-runs"><span>Many runs</span></a></li><li><a class="tocitem" href="#Long-runs"><span>Long runs</span></a></li></ul></li></ul></li><li><a class="tocitem" href="../../how-it-works/">How it works</a></li><li><a class="tocitem" href="../../examples/">Examples</a></li><li><a class="tocitem" href="../../api/">API reference</a></li><li><a class="tocitem" href="../../internals/">Internals</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Manual</a></li><li class="is-active"><a href>Running a simulation</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Running a simulation</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/EventLoom.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/docs/src/manual/running.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Running-a-simulation"><a class="docs-heading-anchor" href="#Running-a-simulation">Running a simulation</a><a id="Running-a-simulation-1"></a><a class="docs-heading-anchor-permalink" href="#Running-a-simulation" title="Permalink"></a></h1><h2 id="Simulations"><a class="docs-heading-anchor" href="#Simulations">Simulations</a><a id="Simulations-1"></a><a class="docs-heading-anchor-permalink" href="#Simulations" title="Permalink"></a></h2><p><a href="../../api/#EventLoom.@simulation"><code>@simulation</code></a> runs its body in a new <a href="../../api/#EventLoom.Simulation"><code>Simulation</code></a>, with the clock at 0 and nothing scheduled, and returns the body&#39;s value. Everything a model does, from scheduling to reading <a href="../../api/#EventLoom.current_time"><code>current_time</code></a>, happens inside one:</p><pre><code class="language-julia hljs">using EventLoom
+
+@event hello() begin
+    println(current_time(), &quot;: hello&quot;)
+end
+
+result = @simulation begin
+    @schedule at 2.0 hello()
+    start_simulation()
+    current_time()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">2.0: hello</code></pre><p>The body&#39;s value, here the time the run ended, is returned:</p><pre><code class="language-julia hljs">result</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">2.0</code></pre><p>Simulations can be nested, and each has its own clock. If the body throws, the error is rethrown as a <code>TaskFailedException</code> that wraps it.</p><p><a href="../../api/#EventLoom.start_simulation"><code>start_simulation</code></a> runs everything scheduled, in time order, until nothing is left or the simulation is stopped. In a <a href="../continuous/#Working-continuously">continuous model</a>, a process working continuously until a condition, or an activity waiting for its <code>@when</code> condition, keeps the run going while the variables are integrated. It can be called again in the same simulation, after scheduling more, to carry on from where the clock is. It can&#39;t be called from an event or process of the simulation it is running.</p><p>When nothing is left to run, some processes may still be waiting. <a href="../../api/#EventLoom.waiting_processes"><code>waiting_processes</code></a> lists them (see <a href="../processes/#Processes-that-are-stuck">Processes that are stuck</a>).</p><p>An error in an event or a process stops the run and is rethrown; an error in a process comes as a <a href="../../internals/#EventLoom.ProcessError"><code>EventLoom.ProcessError</code></a> that names the process (see <a href="../processes/#Errors-in-a-process">Errors in a process</a>). Calling <code>current_time</code> and the like outside a simulation throws an error that says so.</p><h2 id="Stopping-a-simulation"><a class="docs-heading-anchor" href="#Stopping-a-simulation">Stopping a simulation</a><a id="Stopping-a-simulation-1"></a><a class="docs-heading-anchor-permalink" href="#Stopping-a-simulation" title="Permalink"></a></h2><p><a href="../../api/#EventLoom.stop_simulation"><code>stop_simulation</code></a><code>(status)</code> stops the simulation at once, from an event or a process. The rest of that event or process doesn&#39;t run, and neither does anything still scheduled. <code>start_simulation</code> returns the status, which is <code>nothing</code> if you give none or if the run ends on its own:</p><pre><code class="language-julia hljs">@event clock(i) begin
+    println(current_time(), &quot;: tick &quot;, i)
+    @schedule in 1.0 clock(i + 1)
+end
+
+@event deadline() begin
+    println(current_time(), &quot;: out of time&quot;)
+    stop_simulation(false)
+end
+
+status = @simulation begin
+    @schedule at 0.0 clock(1)
+    @schedule at 2.5 deadline()
+    start_simulation()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">0.0: tick 1
+1.0: tick 2
+2.0: tick 3
+2.5: out of time</code></pre><pre><code class="language-julia hljs">status</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">false</code></pre><p><a href="../../internals/#EventLoom.succeed"><code>EventLoom.succeed</code></a> and <a href="../../internals/#EventLoom.fail"><code>EventLoom.fail</code></a> are short for <code>stop_simulation(true)</code> and <code>stop_simulation(false)</code>. A process that stops the simulation ends there.</p><h2 id="Running-until-a-given-time"><a class="docs-heading-anchor" href="#Running-until-a-given-time">Running until a given time</a><a id="Running-until-a-given-time-1"></a><a class="docs-heading-anchor-permalink" href="#Running-until-a-given-time" title="Permalink"></a></h2><p>A model that runs forever, like the <code>clock</code> above, needs something to stop it. To end the run at a given time, pass <code>until</code> to <a href="../../api/#EventLoom.start_simulation"><code>start_simulation</code></a>:</p><pre><code class="language-julia hljs">@simulation begin
+    @schedule at 0.0 clock(1)
+    start_simulation(until = 1.5)
+    println(&quot;stopped at &quot;, current_time())
+    start_simulation(until = 3.0)
+    println(&quot;stopped at &quot;, current_time())
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">0.0: tick 1
+1.0: tick 2
+stopped at 1.5
+2.0: tick 3
+3.0: tick 4
+stopped at 3.0</code></pre><p>Everything due up to and including <code>until</code> runs, and the clock is then set to <code>until</code>, even if the last event was earlier, so time-weighted statistics cover the whole period. Later events stay scheduled, and the next call carries on with them.</p><h2 id="Warming-up"><a class="docs-heading-anchor" href="#Warming-up">Warming up</a><a id="Warming-up-1"></a><a class="docs-heading-anchor-permalink" href="#Warming-up" title="Permalink"></a></h2><p>A model usually starts empty, so its first results aren&#39;t typical of how it runs later. To leave them out, run the model for a while, start the statistics again with <a href="../../api/#EventLoom.reset_stats!"><code>reset_stats!</code></a>, and carry on:</p><pre><code class="language-julia hljs">@process client(tellers) begin
+    @with_resource tellers begin
+        work(3.0)
+    end
+end
+
+@event clients(tellers) begin
+    @schedule now client(tellers)
+    @schedule in 2.0 clients(tellers)
+end
+
+tellers = Resource(2, &quot;tellers&quot;)
+@simulation begin
+    @schedule at 0.0 clients(tellers)
+    start_simulation(until = 100.0)       # warm up
+    reset_stats!(tellers)
+    start_simulation(until = 1100.0)      # measure for 1000 time units
+end
+print_stats(tellers.allocated; title = &quot;Tellers busy&quot;)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Tellers busy
+     min = 1
+     max = 2
+       n = 1000.0
+    mean = 1.5
+variance = 0.25
+  stddev = 0.5</code></pre><p>Reset each variable, resource and queue you measure. Their values, the units in use and the processes waiting stay as they are. A process waiting at the reset records its full wait, including the part before it, when it gets a unit.</p><h2 id="Tracing"><a class="docs-heading-anchor" href="#Tracing">Tracing</a><a id="Tracing-1"></a><a class="docs-heading-anchor-permalink" href="#Tracing" title="Permalink"></a></h2><p>Turn on tracing with <a href="../../api/#EventLoom.current_trace!"><code>current_trace!</code></a> to print every event as it runs and every change in a process&#39;s state, with the time:</p><pre><code class="language-julia hljs">@process worker() begin
+    work(1.5)
+end
+
+@simulation begin
+    current_trace!(true)
+    @schedule at 0.0 worker()
+    @schedule at 1.0 hello()
+    start_simulation()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">    0.000: Process worker() [active]
+    0.000: Process worker() [working]
+    1.000: Event hello()
+1.0: hello
+    1.500: Process worker() [active]
+    1.500: Process worker() [terminated]</code></pre><p>Tracing can produce a lot of output, so it&#39;s off by default.</p><h2 id="Monitoring-a-run"><a class="docs-heading-anchor" href="#Monitoring-a-run">Monitoring a run</a><a id="Monitoring-a-run-1"></a><a class="docs-heading-anchor-permalink" href="#Monitoring-a-run" title="Permalink"></a></h2><p>A monitor is a function that EventLoom calls as the run goes on, to watch it: to draw the model, show progress, or check on it. Set one with <a href="../../api/#EventLoom.monitor!"><code>monitor!</code></a>. It is called after each event, activity start or stop, or stretch of a process that runs, and, in a <a href="../continuous/">continuous model</a>, after each integration step:</p><pre><code class="language-julia hljs">@simulation begin
+    monitor!(() -&gt; println(&quot;  monitor at &quot;, current_time()))
+    @schedule at 0.0 worker()
+    @schedule at 1.0 hello()
+    start_simulation()
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">  monitor at 0.0
+1.0: hello
+  monitor at 1.0
+  monitor at 1.5</code></pre><p>The monitor belongs to the simulation, and can be set or changed from the model before the run, or from any event or process during it; <code>monitor!(nothing)</code> removes it. It is also called when the clock moves to the <code>until</code> time of <a href="../../api/#EventLoom.start_simulation"><code>start_simulation</code></a>. It should only look at the model, not change it. If it calls <a href="../../api/#EventLoom.stop_simulation"><code>stop_simulation</code></a>, the run stops, as a window being closed might require, and an error in it stops the run with that error. With no monitor, the run doesn&#39;t slow down.</p><p><a href="https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Interacting-Particles.jl">Interacting-Particles.jl</a> uses a monitor to draw particles in a GLMakie window as they move.</p><h3 id="Live-graphics"><a class="docs-heading-anchor" href="#Live-graphics">Live graphics</a><a id="Live-graphics-1"></a><a class="docs-heading-anchor-permalink" href="#Live-graphics" title="Permalink"></a></h3><p>A run usually goes far faster than anyone could watch, and while it runs, nothing else in Julia does, including the window&#39;s drawing. The two GLMakie examples, <a href="https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Interacting-Particles.jl">Interacting-Particles.jl</a> and <a href="https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Ingot-Furnace-Model-3-Graphical.jl">Ingot-Furnace-Model-3-Graphical.jl</a>, deal with this in the same way:</p><ul><li><strong>Run in the background.</strong> A Run button starts the simulation with <code>@async</code>, so the window stays responsive. A flag ignores the button while a run is going, so that only one run draws into the window at a time.</li><li><strong>Pace the run.</strong> The monitor compares the simulated time with the time since the run began, at a chosen number of simulated units a second, and when the run is ahead, it updates the plots and calls <code>sleep</code>. Sleeping both slows the run down and lets GLMakie draw the window. It also draws about 30 times a second when the run is behind, so the window keeps up.</li><li><strong>Stop when the window closes.</strong> The monitor calls <a href="../../api/#EventLoom.stop_simulation"><code>stop_simulation</code></a> once <code>isopen(screen)</code> is false.</li><li><strong>Keep the monitor cheap.</strong> It is called after every event and integration step, so it should only copy values into the plots&#39; observables, and draw no more often than needed.</li></ul><pre><code class="language-julia hljs">started = time()
+monitor!() do
+    isopen(screen) || stop_simulation()
+    ahead = current_time() / SPEED - (time() - started)
+    if ahead &gt; 1 / 30
+        update_plots!()
+        sleep(ahead)
+    end
+end</code></pre><p>Run as a script, an example waits with <code>wait(screen)</code> until the window is closed. With the environment variable <code>CI</code> set to <code>true</code>, both run without a window, as they do in continuous integration.</p><h2 id="Repeatable-runs"><a class="docs-heading-anchor" href="#Repeatable-runs">Repeatable runs</a><a id="Repeatable-runs-1"></a><a class="docs-heading-anchor-permalink" href="#Repeatable-runs" title="Permalink"></a></h2><p>EventLoom uses no random numbers itself, so a model gives the same results every run if it seeds the random number generator first, with <code>Random.seed!(n)</code>. Another version of Julia may give other random numbers from the same seed, and so other results. Each process runs as a Julia task, and each task has its own random number generator, seeded when the task is created. So adding a process to a model, even one that draws no random numbers, can change the numbers that the processes created after it draw. Things scheduled for the same time always run in the same order (see <a href="../events/#Scheduling">Scheduling</a>).</p><h2 id="Many-runs"><a class="docs-heading-anchor" href="#Many-runs">Many runs</a><a id="Many-runs-1"></a><a class="docs-heading-anchor-permalink" href="#Many-runs" title="Permalink"></a></h2><p>One run of a model with random times gives one answer, which depends on those times. A Monte Carlo simulation does many runs, each with its own random numbers, and gathers statistics over them.</p><p><a href="../../api/#EventLoom.seed"><code>seed</code></a> makes a seed from several numbers, such as the number of the run and of the process. With a random number generator for each process, every run is different but repeatable, and the random numbers one process draws don&#39;t depend on what the others do.</p><p>This bank has two tellers and 100 customers. Each run gives one value, the average wait, to a tallied <a href="../../api/#EventLoom.Variable"><code>Var</code></a>:</p><pre><code class="language-julia hljs">using Random
+
+@process customer(run, i, tellers) begin
+    rng = MersenneTwister(seed(run, 2, i))         # 2 for customers
+    @with_resource tellers begin
+        work(2.0 + 8.0 * rand(rng))                # uniform on [2, 10)
+    end
+end
+
+@process arrivals(run, n, tellers) begin
+    rng = MersenneTwister(seed(run, 1))            # 1 for arrivals
+    for i in 1:n
+        @schedule now customer(run, i, tellers)
+        i &lt; n &amp;&amp; work(-4.0 * log(rand(rng)))       # exponential, mean 4
+    end
+end
+
+function average_wait(run)
+    tellers = Resource(2, &quot;tellers&quot;; history = false)
+    @simulation begin
+        @schedule at 0.0 arrivals(run, 100, tellers)
+        start_simulation()
+    end
+    return tellers.wait.stats.mean
+end
+
+waits = Var{Float64}(data = :tally)
+for run in 1:1000
+    waits[] = average_wait(run)
+end
+print_stats(waits; title = &quot;Average wait over 1000 runs&quot;)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Average wait over 1000 runs
+     min = 0.5974822947285326
+     max = 26.829337247293456
+       n = 1000
+    mean = 3.9205255685081433
+variance = 7.13095073142412
+  stddev = 2.6703840044877665</code></pre><p>The averages vary a lot from run to run, so a single run could mislead you. The mean over many runs is more certain. This gives an approximate 95% confidence interval for it:</p><pre><code class="language-julia hljs">s = waits.stats
+margin = 1.96 * s.stddev / sqrt(s.n - 1)
+println(round(s.mean; digits = 2), &quot; ± &quot;, round(margin; digits = 2))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">3.92 ± 0.17</code></pre><p>It divides by <code>n - 1</code> because <code>stddev</code> is that of the values themselves, not an estimate from a sample. The runs are independent, which the formula needs. The waits within one run aren&#39;t, so don&#39;t use it on those.</p><p>The <a href="../../examples/">open-loop and closed-loop bank examples</a> do 10,000 runs each.</p><p>Do the runs one after another, as here. Simulations can&#39;t run at the same time in different tasks, for example with <code>@async</code>, <code>Threads.@spawn</code> or <code>Threads.@threads</code>, because the current simulation is shared by the whole Julia session. Starting one while another task&#39;s is running throws an error. To use several cores, run separate Julia processes, for example with the <code>Distributed</code> standard library.</p><h2 id="Long-runs"><a class="docs-heading-anchor" href="#Long-runs">Long runs</a><a id="Long-runs-1"></a><a class="docs-heading-anchor-permalink" href="#Long-runs" title="Permalink"></a></h2><p>To save time and memory in long runs:</p><ul><li>Create resources with <code>history = false</code> if you don&#39;t need to plot them (see <a href="../resources/#Statistics">Resource statistics</a>). Do the same for <code>ActivityStats</code> and <code>ProcessStats</code>. Variables keep no history unless you ask for one.</li><li>Leave tracing off.</li><li>In a <a href="../continuous/">continuous model</a>, create continuous variables with <code>stats = false</code> if you don&#39;t need their statistics: each one is recorded after every integration step. A short <code>max_step</code> or <code>step</code> makes many more steps, and so a slower run; use the longest that gives the accuracy you need.</li><li>Keep a <a href="#Monitoring-a-run">monitor</a> cheap, or leave it off, since it is called after every event and integration step.</li></ul><p>A run slows down as more events and processes are scheduled at once, and processes slow down more than events. In the repository&#39;s benchmark, going from 10 to 100,000 of them makes an event take about 4 times as long, and a step of a process about 25 times.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../continuous/">« Continuous models</a><a class="docs-footer-nextpage" href="../../how-it-works/">How it works »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 30 December 2026 06:37">Wednesday 30 December 2026</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
