@@ -458,6 +458,27 @@ function start_simulation(; until::Real = Inf)
 end
 
 """
+    _expire_timers!(sim::Simulation)
+
+Act on the first timer that is due and still live: a [`RequestTimer`](@ref)
+whose patience has run out, or a [`SelectTimer`](@ref) or
+[`SendTimer`](@ref) whose `@else` deadline has come (see `_expire!`). Return
+`false` if none does anything.
+
+The main loop calls it when nothing else is due at the current time, so a process
+whose units are freed, that is sent a message, or whose message is accepted, at
+that very time gets them.
+"""
+function _expire_timers!(sim::Simulation)
+    while !isempty(sim.expired)
+        timer = popfirst!(sim.expired)
+        _is_live(timer) || continue
+        _expire!(sim, timer) && return true
+    end
+    return false
+end
+
+"""
     _run!(sim::Simulation, until::Float64)
 
 Run the events and processes of `sim` until none are left, the next is later
@@ -467,12 +488,13 @@ than `until`, or it is stopped. Unless it is stopped, the clock ends at
 function _run!(sim::Simulation, until::Float64)
     while sim.running
         # Once nothing else is due now, start a waiting activity if one can, or
-        # else let a process give up a request if its patience has run out
+        # else let a process give up a request whose patience has run out, or
+        # an @select whose @else deadline has come
         if !(isempty(sim.waiting_activities) && isempty(sim.expired)) &&
            isempty(sim.now_event_list) &&
            _next_time(sim.future_event_list) > sim.time
             try
-                (_start_waiting!(sim) || _end_patience!(sim)) && continue
+                (_start_waiting!(sim) || _expire_timers!(sim)) && continue
             catch e
                 # A @when condition can stop the simulation
                 e isa StopSimulation || rethrow()
@@ -541,7 +563,8 @@ function _run!(sim::Simulation, until::Float64)
                 sim.error = nothing
                 throw(err)
             end
-        elseif element isa RequestTimer
+        elseif element isa RequestTimer || element isa SelectTimer ||
+               element isa SendTimer
             # Nothing in the model has changed yet, so no monitor call
             push!(sim.expired, element)
             sim.notice = nothing

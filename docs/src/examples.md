@@ -24,6 +24,7 @@ folder has complete models:
 | [Select-Accept-With-State.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Select-Accept-With-State.jl) | The same lock, written with `@select`: the lock server keeps track of whether the lock is held, and accepts `lock()` or `unlock()` accordingly |
 | [Select-Accept-With-Process-Check.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Select-Accept-With-Process-Check.jl) | The same lock, which only the process that holds it can release: the lock server compares `caller` with the process it gave the lock to, and refuses any other |
 | [Select-Accept-Bounded-Buffer.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Select-Accept-Bounded-Buffer.jl) | A producer and a consumer sharing a buffer with limited space. `@select` accepts `put` while there is room and `take` while there is something to take |
+| [Select-Send-With-Timeout.jl](https://github.com/mdouglaswilliams/EventLoom.jl/blob/main/examples/Select-Send-With-Timeout.jl) | The same lock as Simple-Send-Accept.jl, with impatient processes: `@select` with a `@send` branch and an `@else` branch takes a `lock()` message back if the lock server hasn't accepted it by the process's deadline (see [Messages between processes](manual/messages.md)) |
 
 Here is Interacting-Particles.jl running, as Run draws it with the window's
 defaults (seed 42, and 20 to 40 particles, which gives 33), at the window's speed:

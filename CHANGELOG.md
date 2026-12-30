@@ -5,6 +5,16 @@ Changes that affect models are listed here for each release. The format follows
 [Semantic Versioning](https://semver.org/). Until 1.0.0, a new minor version,
 such as 0.2.0, can break existing models.
 
+## [Unreleased]
+
+- `@select` can end with an `@else` branch, as in the Racket Simulation
+  Collection's `select`: `@else now`, `@else in delay` or `@else at time`. If no
+  open branch has a message by then, the `@else` branch runs instead.
+- An `@select` whose only branch starts with `@send` gives the sender a
+  deadline, set by its `@else` branch. If the message hasn't been accepted by
+  then, it is taken back, and the `@else` branch runs instead. The new example
+  Select-Send-With-Timeout.jl uses it.
+
 ## [0.2.0] - 2026-12-27
 
 Continuous (hybrid) simulation. Models written for 0.1.0 run unchanged.

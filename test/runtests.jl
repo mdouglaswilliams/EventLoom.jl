@@ -267,6 +267,86 @@ end
         end
     end
 end
+# @select with @else: n times, take a ping or give up after d
+@process ping_or_in(n, d, log) begin
+    for _ in 1:n
+        value = @select begin
+            @accept c ping() begin
+                "pinged"
+            end
+            @else in d begin
+                "timed out"
+            end
+        end
+        push!(log, (current_time(), value))
+    end
+end
+@process ping_or_now(start, log) begin
+    work(start)
+    value = @select begin
+        @accept c ping() begin
+            "pinged"
+        end
+        @else now begin
+            "nothing"
+        end
+    end
+    push!(log, (current_time(), value))
+end
+@process ping_or_at(t, log) begin
+    value = @select begin
+        @accept c ping() begin
+            "pinged"
+        end
+        @else at t begin
+            "timed out"
+        end
+    end
+    push!(log, (current_time(), value))
+end
+@process closed_or_in(d, log) begin
+    value = @select begin
+        @when false begin
+            @accept c ping()
+        end
+        @else in d begin
+            "held"
+        end
+    end
+    push!(log, (current_time(), value))
+end
+@process pinging(s) begin
+    @send s ping()
+end
+# @select with @send and @else: the sender gives up if s hasn't accepted by then
+@process ping_within(s, d, log) begin
+    value = @select begin
+        begin
+            r = @send s ping()
+            "answered $r"
+        end
+        @else in d begin
+            "gave up"
+        end
+    end
+    push!(log, (current_time(), value))
+end
+@process ping_or_not(s, log) begin
+    value = @select begin
+        @send s ping()                  # by itself, its value is the response
+        @else now begin
+            "not ready"
+        end
+    end
+    push!(log, (current_time(), value))
+end
+@process pong_after(start, w) begin     # accepts one ping at start, w to answer
+    work(start)
+    @accept c ping() begin
+        work(w)
+        "pong"
+    end
+end
 
 @process adder() begin
     r = @accept c add(x, y) begin
@@ -3678,6 +3758,314 @@ end
         @test (@macroexpand @select begin
             EventLoom.@accept c ping()
         end) isa Expr
+    end
+
+    @testset "@else in waits for a message until then" begin
+        # A ping at 1, before the deadline at 3; then none, so the second
+        # @select gives up at 1 + 3
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 ping_or_in(2, 3.0, log)
+            @schedule at 1.0 pinging(s)
+            start_simulation()
+            @test current_time() == 4.0
+        end
+        @test log == [(1.0, "pinged"), (4.0, "timed out")]
+
+        # Once a message is taken, the deadline doesn't keep the run going
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 ping_or_in(1, 10.0, log)
+            @schedule at 1.0 pinging(s)
+            start_simulation()
+            @test current_time() == 1.0
+        end
+        @test log == [(1.0, "pinged")]
+
+        # Messages that no branch accepts stay queued after it gives up, until
+        # the process ends and they fail
+        log = []
+        queued = Ref{Any}(nothing)
+        empty!(RUN)
+        @simulation begin
+            s = @schedule at 0.0 ping_or_in(2, 2.0, log)
+            @schedule at 1.0 tries(() -> @send s other())
+            @schedule at 3.0 Event("look", () -> (queued[] = [m.name for m in s.queue]))
+            start_simulation()
+        end
+        @test queued[] == [:other]
+        @test log == [(2.0, "timed out"), (4.0, "timed out")]
+        @test length(RUN) == 1 && occursin("can't accept other", RUN[1])
+    end
+
+    @testset "@else takes a message sent at the deadline" begin
+        # The sender is scheduled after the deadline's timer, for the same time
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 ping_or_in(1, 2.0, log)
+            @schedule at 1.0 Event("later", () -> (@schedule at 2.0 pinging(s)))
+            start_simulation()
+        end
+        @test log == [(2.0, "pinged")]
+    end
+
+    @testset "@else now takes a message already queued, or doesn't wait" begin
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 ping_or_now(1.0, log)
+            @schedule at 0.0 pinging(s)                 # queued before 1
+            start_simulation()
+        end
+        @test log == [(1.0, "pinged")]
+
+        log = []
+        empty!(RUN)
+        @simulation begin
+            s = @schedule at 0.0 ping_or_now(1.0, log)
+            @schedule at 2.0 tries(() -> @send s ping())    # too late
+            start_simulation()
+            @test s.state === :terminated
+        end
+        @test log == [(1.0, "nothing")]
+        @test length(RUN) == 1 && occursin("can't accept ping", RUN[1])
+    end
+
+    @testset "@else at waits until that time" begin
+        log = []
+        @simulation begin
+            @schedule at 0.0 ping_or_at(5.0, log)
+            start_simulation()
+        end
+        @test log == [(5.0, "timed out")]
+
+        # At the current time, it is like now
+        log = []
+        @simulation begin
+            @schedule at 2.0 ping_or_at(2.0, log)
+            start_simulation()
+        end
+        @test log == [(2.0, "timed out")]
+    end
+
+    @testset "@else with no open branch waits until the deadline" begin
+        log = []
+        queued = Ref{Any}(nothing)
+        empty!(RUN)
+        @simulation begin
+            s = @schedule at 0.0 closed_or_in(2.0, log)
+            @schedule at 1.0 tries(() -> @send s ping())    # its branch is closed
+            @schedule at 1.5 Event("look", () -> (queued[] = [m.name for m in s.queue]))
+            start_simulation()
+        end
+        @test queued[] == [:ping]
+        @test log == [(2.0, "held")]
+        @test length(RUN) == 1 && occursin("can't accept ping", RUN[1])
+    end
+
+    @testset "@else keeps its deadline when interrupted" begin
+        # Interrupted at 1 and resumed at 3: it waits until its deadline, 5
+        log = []
+        note_ = Ref{Any}(nothing)
+        @simulation begin
+            s = @schedule at 0.0 ping_or_in(1, 5.0, log)
+            @schedule at 1.0 snatch(s, note_)
+            @schedule at 3.0 Event("back", () -> EventLoom.resume(s, note_[]))
+            start_simulation()
+        end
+        @test log == [(5.0, "timed out")]
+
+        # Still interrupted at the deadline: it gives up when resumed, at 7,
+        # unless a message is waiting then
+        log = []
+        state = Ref{Any}(nothing)
+        @simulation begin
+            s = @schedule at 0.0 ping_or_in(1, 5.0, log)
+            @schedule at 1.0 snatch(s, note_)
+            @schedule at 6.0 Event("look", () -> (state[] = s.state))
+            @schedule at 7.0 Event("back", () -> EventLoom.resume(s, note_[]))
+            start_simulation()
+        end
+        @test state[] === :interrupted
+        @test log == [(7.0, "timed out")]
+
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 ping_or_in(1, 5.0, log)
+            @schedule at 1.0 snatch(s, note_)
+            @schedule at 2.0 pinging(s)
+            @schedule at 7.0 Event("back", () -> EventLoom.resume(s, note_[]))
+            start_simulation()
+        end
+        @test log == [(7.0, "pinged")]
+    end
+
+    @testset "@else's deadline doesn't keep a cancelled process's run going" begin
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 ping_or_in(1, 10.0, log)
+            @schedule at 1.0 Event("cancel", () -> cancel(s))
+            start_simulation()
+            @test current_time() == 1.0
+            @test s.state === :terminated
+        end
+        @test isempty(log)
+    end
+
+    @testset "@else explains its errors" begin
+        failure(process) = try
+            @simulation begin
+                @schedule at 1.0 process
+                start_simulation()
+            end
+            nothing
+        catch e
+            e.task.exception.exception
+        end
+        @test failure(ping_or_at(0.5, [])) isa ArgumentError     # in the past
+        @test failure(ping_or_in(1, -1.0, [])) isa ArgumentError
+        @test failure(ping_or_in(1, NaN, [])) isa ArgumentError
+        # It must be last, once, with a time and a block
+        @test_throws ArgumentError @macroexpand @select begin
+            @else now begin end
+            @accept c ping()
+        end
+        @test_throws ArgumentError @macroexpand @select begin
+            @accept c ping()
+            @else now begin end
+            @else now begin end
+        end
+        @test_throws ArgumentError @macroexpand @select begin
+            @accept c ping()
+            @else soon begin end
+        end
+        @test_throws ArgumentError @macroexpand @select begin
+            @accept c ping()
+            @else in begin end
+        end
+        @test_throws ArgumentError @macroexpand @select begin
+            @accept c ping()
+            @else in 1.0
+        end
+        # @else alone isn't enough: that would only be a hold
+        @test_throws ArgumentError @macroexpand @select begin
+            @else in 1.0 begin end
+        end
+    end
+
+    @testset "@select with @send and @else waits for an accept until then" begin
+        # Accepted at 1, before the deadline at 3
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 pong_after(1.0, 0.0)
+            @schedule at 0.0 ping_within(s, 3.0, log)
+            start_simulation()
+            # The deadline doesn't keep the run going
+            @test current_time() == 1.0
+        end
+        @test log == [(1.0, "answered pong")]
+
+        # Not accepted by 3: the sender gives up, and its message is taken back
+        log = []
+        queued = Ref{Any}(nothing)
+        @simulation begin
+            s = @schedule at 0.0 pong_after(5.0, 0.0)
+            @schedule at 0.0 ping_within(s, 3.0, log)
+            @schedule at 4.0 Event("look", () -> (queued[] = copy(s.queue)))
+            start_simulation()
+            @test s.state === :accepting
+        end
+        @test log == [(3.0, "gave up")]
+        @test queued[] == []
+
+        # Accepted at the deadline itself: answered
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 pong_after(3.0, 0.0)
+            @schedule at 0.0 ping_within(s, 3.0, log)
+            start_simulation()
+        end
+        @test log == [(3.0, "answered pong")]
+
+        # Once accepted, the sender waits for the answer, past its deadline
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 pong_after(1.0, 10.0)
+            @schedule at 0.0 ping_within(s, 3.0, log)
+            start_simulation()
+        end
+        @test log == [(11.0, "answered pong")]
+    end
+
+    @testset "@send with @else now sends only to a process that is ready" begin
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 pong_after(0.0, 1.0)   # waiting in @accept
+            @schedule at 0.5 ping_or_not(s, log)
+            start_simulation()
+        end
+        @test log == [(1.5, "pong")]
+
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 pong_after(1.0, 1.0)   # working until 1
+            @schedule at 0.5 ping_or_not(s, log)
+            start_simulation()
+            @test isempty(s.queue)
+        end
+        @test log == [(0.5, "not ready")]
+    end
+
+    @testset "@send with @else still fails if the callee ends" begin
+        empty!(RUN)
+        @simulation begin
+            s = @schedule at 0.0 sleeper()          # ends at 5
+            @schedule at 0.0 tries(() -> @select begin
+                @send s ping()
+                @else in 10.0 begin "gave up" end
+            end)
+            start_simulation()
+            @test current_time() == 5.0
+        end
+        @test RUN[1] == "5.0: sleeper wakes"
+        @test length(RUN) == 2 && occursin("can't accept ping", RUN[2])
+    end
+
+    @testset "@send's deadline doesn't keep a cancelled sender's run going" begin
+        log = []
+        @simulation begin
+            s = @schedule at 0.0 pong_after(20.0, 0.0)
+            p = @schedule at 0.0 ping_within(s, 10.0, log)
+            @schedule at 1.0 Event("cancel", () -> cancel(p))
+            @schedule at 2.0 Event("stop s", () -> cancel(s))
+            start_simulation()
+            @test current_time() == 2.0
+        end
+        @test isempty(log)
+    end
+
+    @testset "@select with @send explains its errors" begin
+        # One @send branch, without @when or @accept branches
+        @test_throws ArgumentError @macroexpand @select begin
+            @send s ping()
+            @accept c ping()
+        end
+        @test_throws ArgumentError @macroexpand @select begin
+            @send s ping()
+            @send t ping()
+            @else now begin end
+        end
+        @test_throws ArgumentError @macroexpand @select begin
+            @when true begin
+                @send s ping()
+            end
+            @else now begin end
+        end
+        @test_throws ArgumentError @macroexpand @select begin
+            begin
+                x = @send s
+            end
+            @else now begin end
+        end
     end
 
     @testset "a process waiting for a reply can't be interrupted" begin

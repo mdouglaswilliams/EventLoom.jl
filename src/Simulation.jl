@@ -42,7 +42,8 @@ simulation.
       for processes still queued, so that continuing the run can replace them
 - `waiting_activities::Vector{WaitingActivity}`: the activities waiting for their
       `@when` condition, the one that has waited longest first
-- `expired::Vector{Any}`: the timers of the requests whose patience has run out
+- `expired::Vector{Any}`: the timers whose time has come, of requests whose
+      patience has run out and of `@else` deadlines in [`@select`](@ref)
       at the current time, unless their units are freed now
 - `visits::Base.IdSet{Any}`: the records of the processes in the system that are
       recorded in a [`ProcessStats`](@ref)
@@ -74,7 +75,7 @@ mutable struct Simulation
     resources::Base.IdSet{Any}       # Resource is defined later
     pending_waits::Vector{Any}       # of PendingWaits, also defined later
     waiting_activities::Vector{WaitingActivity}
-    expired::Vector{Any}             # of RequestTimers, defined later
+    expired::Vector{Any}             # of RequestTimers, SelectTimers and SendTimers, defined later
     visits::Base.IdSet{Any}          # of Visits, defined later
     processes::Base.IdSet{Any}       # of Processes
     started::UInt64
