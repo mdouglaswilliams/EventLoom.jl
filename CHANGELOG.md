@@ -7,6 +7,10 @@ such as 0.2.0, can break existing models.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-30
+
+Deadlines for messages. Models written for 0.2.0 run unchanged.
+
 - `@select` can end with an `@else` branch, as in the Racket Simulation
   Collection's `select`: `@else now`, `@else in delay` or `@else at time`. If no
   open branch has a message by then, the `@else` branch runs instead.
@@ -14,6 +18,12 @@ such as 0.2.0, can break existing models.
   deadline, set by its `@else` branch. If the message hasn't been accepted by
   then, it is taken back, and the `@else` branch runs instead. The new example
   Select-Send-With-Timeout.jl uses it.
+- The event-based bank example marks a teller busy as soon as an arrival takes
+  it, so two customers arriving at the same time can't both take it.
+- The graphical ingot furnace and interacting particles examples have a Seed
+  box beside the Run button. The furnace's histogram and utilization history
+  update as each ingot leaves, and the particles window has a slider for the
+  number of particles.
 
 ## [0.2.0] - 2026-12-27
 
@@ -49,5 +59,6 @@ The first release.
 
 The package was called SimEngine before this release.
 
+[0.2.1]: https://github.com/mdouglaswilliams/EventLoom.jl/releases/tag/v0.2.1
 [0.2.0]: https://github.com/mdouglaswilliams/EventLoom.jl/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mdouglaswilliams/EventLoom.jl/releases/tag/v0.1.0
