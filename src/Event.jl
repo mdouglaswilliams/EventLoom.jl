@@ -5,7 +5,7 @@
 # |_____| \_/ \___|_| |_|\__|_____\___/ \___/|_| |_| |_(_)/ |_|  |  and other contributors
 #                                                       |__/     |
 #
-# A discrete-event simulation engine and language in Julia.
+# A discrete-event and continuous simulation engine and language in Julia.
 #
 # Licensed under the MIT License. See LICENSE.md file in the project root for full license
 # information.
@@ -54,7 +54,21 @@ function _short_string(x)
     return length(str) > 60 ? first(str, 59) * "…" : str
 end
 
-Base.string(name::CallName) = _call_name(name.f, name.args, name.kwargs)
+"""
+    string(name::CallName)
+
+Build the name. An argument can hold other processes, events or activities, and
+even the one being named, as when each process is given a list of them all. So
+the names inside an argument show their arguments, but any inside those are
+short, as in `f(…)`, and the name always comes to an end.
+"""
+function Base.string(name::CallName)
+    depth = get(task_local_storage(), :eventloom_name_depth, 0)::Int
+    depth >= 2 && return string(name.f, "(…)")
+    return task_local_storage(:eventloom_name_depth, depth + 1) do
+        _call_name(name.f, name.args, name.kwargs)
+    end
+end
 Base.print(io::IO, name::CallName) = print(io, string(name))
 
 """

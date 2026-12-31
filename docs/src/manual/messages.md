@@ -174,7 +174,9 @@ The time is counted from when the process reaches `@select`, so the desk closes
 | `@else in delta` | after `delta` |
 | `@else at time` | at `time`, which can't be earlier than the current time |
 
-- A message sent at the deadline itself is still accepted.
+- If the process waits, a message sent at the deadline itself is still accepted.
+  `@else now`, and a delay of 0, don't wait: a message sent later at the same
+  time is too late.
 - With an `@else` branch, it isn't an error if no condition is true: the
   process waits until the deadline, and then runs `@else`.
 - The deadline is a fixed time. A process taken out of the wait with
@@ -229,10 +231,48 @@ it comes only at 6.
 - A message accepted at the deadline itself is answered.
 - Once its message is accepted, the sender waits for the response, however long
   the `@accept` body takes.
-- `@else now` sends only to a process that is waiting in an `@accept` for the
-  message.
+- With `@else now`, the message must be accepted at the current time. The callee
+  is waiting in an `@accept` for it, or reaches one before the clock moves.
 - It is still an error if the callee ends before it accepts the message.
 - The `@send` branch must be the only one apart from `@else`, without `@when`.
+
+## Processes that wait for each other
+
+A sender waits until its message is answered, and accepts nothing meanwhile. So
+two processes that send to each other at the same time both wait for ever. The
+run doesn't fail: it ends when nothing else is left, with both of them
+`delayed` in [`waiting_processes`](@ref) (see
+[Processes that are stuck](processes.md#Processes-that-are-stuck)):
+
+```@example messages
+@process partner(name, other) begin
+    @send other[] hello()
+    println(name, " got an answer")     # never reached
+end
+
+@simulation begin
+    left, right = Ref{Any}(), Ref{Any}()
+    left[] = partner("left", right)
+    right[] = partner("right", left)
+    @schedule at 0.0 left[]
+    @schedule at 0.0 right[]
+    start_simulation()
+    println([p.state for p in waiting_processes()])
+end
+```
+
+The same happens to a process that sends to `caller` in the body of the
+`@accept` that is answering it, because `caller` is waiting for that answer. To
+avoid both:
+
+- Give the answer as the value of the `@accept` body, rather than as a message.
+- If the body decides on messages to send, note them, and send them after the
+  `@accept`. The harbor master in
+  [Harbor-Model-Messages.jl](../examples.md) does this.
+- Let one side do the sending, and the other accept, or limit the wait with
+  `@else` (see [Giving up on a send](#Giving-up-on-a-send)).
+
+## Longer examples
 
 [Select-Accept-Bounded-Buffer.jl](../examples.md) is a longer example of
 `@select`, and [Select-Send-With-Timeout.jl](../examples.md) of a send with a
