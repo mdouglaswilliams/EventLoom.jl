@@ -7,6 +7,10 @@ such as 0.2.0, can break existing models.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-30
+
+A new example. Models written for 0.2.1 run unchanged.
+
 - A new example, Harbor-Model-Messages.jl: the harbor model with messages between
   processes, `@send`, `@accept` and `@select` with `@else`, instead of `interrupt`,
   `resume` and `suspend`.
@@ -63,6 +67,7 @@ The first release.
 
 The package was called SimEngine before this release.
 
+[0.2.2]: https://github.com/mdouglaswilliams/EventLoom.jl/releases/tag/v0.2.2
 [0.2.1]: https://github.com/mdouglaswilliams/EventLoom.jl/releases/tag/v0.2.1
 [0.2.0]: https://github.com/mdouglaswilliams/EventLoom.jl/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mdouglaswilliams/EventLoom.jl/releases/tag/v0.1.0
