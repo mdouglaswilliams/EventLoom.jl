@@ -436,8 +436,9 @@ function _select_branches(body)
         end
         !isempty(lines) && _is_macro(lines[1], Symbol("@accept")) ||
             throw(ArgumentError("@select: each branch must start with " *
-                                "@accept, given $ex. A branch of several " *
-                                "lines needs a begin ... end block around it"))
+                                "@accept or @send, given $ex. A branch of " *
+                                "several lines needs a begin ... end block " *
+                                "around it"))
         sig = length(lines[1].args) >= 4 ? lines[1].args[4] : nothing
         Meta.isexpr(sig, :call) && sig.args[1] isa Symbol ||
             throw(ArgumentError("@select: @accept needs a caller and a " *
@@ -548,10 +549,11 @@ is an `@else` branch.
 An `@else` branch, which must be the last, limits the wait. If no open branch
 has a message by its time, the `@else` body runs instead, and gives the value of
 `@select`. `@else now` doesn't wait at all, but takes a message that is already
-waiting. `@else in delay` waits for `delay` from when the process reaches
+waiting. So does a delay of 0: a message sent later at the same time is too
+late. `@else in delay` waits for `delay` from when the process reaches
 `@select`, and `@else at time` until `time`, which can't be earlier than the
-current time. A message sent at the deadline itself is still accepted. The
-deadline is fixed: a process taken out of the wait with [`interrupt`](@ref)
+current time. If the process waits, a message sent at the deadline itself is
+still accepted. The deadline is fixed: a process taken out of the wait with [`interrupt`](@ref)
 and resumed after it runs `@else` at once, unless a message has come meanwhile.
 
 The branches are part of the process, like those of an `if`, so they can change
@@ -575,8 +577,9 @@ for `callee` to accept it until the deadline of the `@else` branch. If `callee`
 accepts it by then, at the deadline itself too, the rest of the branch runs
 with the response, and the value of `@select` is the branch's, or the response
 for a `@send` by itself. If not, the message is taken back out of `callee`'s
-queue, and the `@else` body runs instead. `@else now` sends only to a process
-waiting in an `@accept` for the message. Once the message is accepted, the
+queue, and the `@else` body runs instead. With `@else now`, `callee` must accept
+it at the current time: it is waiting in an `@accept` for the message, or
+reaches one before the clock moves. Once the message is accepted, the
 sender waits for the response, however long the `@accept` body takes. As with
 `@send`, it is an error if `callee` ends before it accepts the message.
 
@@ -744,6 +747,9 @@ an `@else` branch.
 The arguments must match the signature in the `@accept`, or in one of the branches
 of an [`@select`](@ref). If they don't, `@send` throws an `ArgumentError`, and
 `callee` goes on waiting.
+
+Two processes that send to each other both wait for ever, and so does one that
+sends to `caller` in the body of the `@accept` that is answering it.
 """
 macro send(callee, sig)
     if !(isa(callee, Symbol) ||

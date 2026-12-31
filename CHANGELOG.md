@@ -9,11 +9,15 @@ such as 0.2.0, can break existing models.
 
 ## [0.2.2] - 2026-12-30
 
-A new example. Models written for 0.2.1 run unchanged.
+A bug fix and a new example. Models written for 0.2.1 run unchanged.
 
+- Printing or tracing a process, event or activity whose arguments hold it, such
+  as a list of all the processes, no longer overflows the stack.
 - A new example, Harbor-Model-Messages.jl: the harbor model with messages between
   processes, `@send`, `@accept` and `@select` with `@else`, instead of `interrupt`,
   `resume` and `suspend`.
+- The manual explains how processes that send to each other can wait for ever,
+  and says more exactly what `@else now` does.
 
 ## [0.2.1] - 2026-12-30
 

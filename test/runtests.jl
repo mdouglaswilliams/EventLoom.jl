@@ -340,6 +340,15 @@ end
     end
     push!(log, (current_time(), value))
 end
+@process peer(i, peers) begin           # peers can hold the process itself
+    i > 0 || error("peer failed")
+end
+mutable struct Holder                   # as in a user's model
+    process::Any
+end
+@process held(holder) begin
+    work(1.0)
+end
 @process pong_after(start, w) begin     # accepts one ping at start, w to answer
     work(start)
     @accept c ping() begin
@@ -4043,7 +4052,71 @@ end
         @test isempty(log)
     end
 
+    @testset "a process whose arguments hold it can be printed" begin
+        ring = Process[]
+        append!(ring, [peer(i, ring) for i in 1:50])
+        text = sprint(show, ring[1])
+        @test startswith(text, "Process peer(1, ")
+        @test endswith(text, "[created]")
+        @test length(text) < 100
+
+        holder = Holder(nothing)
+        holder.process = held(holder)
+        @test startswith(holder.process.name, "held(")
+
+        # An argument's own arguments are still shown
+        @test peer(1, peer(2, 3)).name == "peer(1, Process peer(2, 3) [created])"
+        # Only those inside it are left out
+        @test occursin("peer(…)", peer(1, peer(2, peer(3, 4))).name)
+
+        # The error of such a process is reported, not hidden
+        bad = Process[]
+        push!(bad, peer(0, bad))
+        err = try
+            @simulation begin
+                @schedule at 0.0 bad[1]
+                start_simulation()
+            end
+        catch e
+            e.task.exception
+        end
+        @test err isa EventLoom.ProcessError
+        @test occursin("peer failed", sprint(showerror, err))
+    end
+
+    @testset "@else now and in 0, when the other comes later at that time" begin
+        # An @accept gives up at once, before the sender gets there
+        for d in (0.0, 1.0)
+            log = []
+            empty!(RUN)
+            @simulation begin
+                s = @schedule at 0.0 ping_or_in(1, d, log)
+                @schedule at d tries(() -> @send s ping())
+                start_simulation()
+            end
+            @test log == [(d, d == 0.0 ? "timed out" : "pinged")]
+        end
+
+        # A @send gives up only once nothing else is due then
+        log = []
+        @simulation begin
+            s = pong_after(0.0, 0.0)
+            @schedule at 1.0 ping_or_not(s, log)
+            @schedule at 1.0 s
+            start_simulation()
+        end
+        @test log == [(1.0, "pong")]
+    end
+
     @testset "@select with @send explains its errors" begin
+        message = try
+            @macroexpand @select begin
+                work(1.0)
+            end
+        catch e
+            sprint(showerror, e)
+        end
+        @test occursin("@accept or @send", message)
         # One @send branch, without @when or @accept branches
         @test_throws ArgumentError @macroexpand @select begin
             @send s ping()

@@ -51,8 +51,9 @@ seconds.
 Each example is seeded, so it gives the same results every run. The two with a
 window have a box to change the seed. Most examples need
 Distributions and Plots. The two with a window, the graphical furnace and the
-interacting particles, need GLMakie instead of Plots (see their headers), and
-the message examples need nothing more. To run one, open Julia in the
+interacting particles, need GLMakie instead of Plots (see their headers). The
+lock and buffer examples, whose names start with Simple-Send or Select, need
+only Distributions. To run one, open Julia in the
 repository's root folder and set up a temporary environment in the package
 REPL, which you open by typing `]`:
 
