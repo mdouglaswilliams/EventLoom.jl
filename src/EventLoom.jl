@@ -159,7 +159,7 @@ function greet(io::IO = stdout)
                                                               |__/
 
         Events and processes woven together
-        A discrete-event simulation engine and language in Julia
+        A discrete-event and continuous simulation engine and language in Julia
         """, color=:yellow)
     printstyled(io, "EventLoom.jl version $(pkgversion(@__MODULE__))\n",
                 "Julia version $VERSION\n", color=:yellow)
