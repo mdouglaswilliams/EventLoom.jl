@@ -316,5 +316,6 @@ if HEADLESS
     run_simulation()
 else
     fig, screen, run! = show_window()
-    isinteractive() || wait(screen)     # as a script, until the window is closed
+    # As a script, until the window is closed; a Pluto notebook isn't interactive either
+    isinteractive() || isdefined(Main, :PlutoRunner) || wait(screen)
 end
