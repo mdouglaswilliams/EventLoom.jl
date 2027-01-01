@@ -1,7 +1,10 @@
 # Messages between processes
 
 [Processes](processes.md) can send each other messages with [`@send`](@ref) and
-[`@accept`](@ref).
+[`@accept`](@ref). This is based on the rendezvous of the Ada programming
+language, described in the Ada Reference Manual, sections
+[9.5.2](http://www.ada-auth.org/standards/22rm/html/RM-9-5-2.html) and
+[9.7](http://www.ada-auth.org/standards/22rm/html/RM-9-7.html).
 
 The two processes meet: the sender waits until the other process accepts the
 message, and a process that reaches `@accept` waits until there is a message to
