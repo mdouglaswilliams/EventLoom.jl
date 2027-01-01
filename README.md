@@ -122,6 +122,11 @@ Simulation Collection by M. Douglas Williams and his students at the
 University of Colorado Denver, released under the MIT License.
 [Contributors.txt](Contributors.txt) lists the people who have contributed.
 
+The general look and feel of EventLoom's syntax was inspired by SIMSCRIPT II.5,
+a simulation language from CACI. Its implementation was not: none of it is
+based on SIMSCRIPT's. SIMSCRIPT II.5 is described in Edward C. Russell,
+*Building Simulation Models with SIMSCRIPT II.5* (CACI, 1999).
+
 ## Use of AI
 
 EventLoom was developed from SimLynx with the help of
