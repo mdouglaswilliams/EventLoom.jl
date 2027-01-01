@@ -6,6 +6,9 @@
 # they share the cranes, one each. Ships that find the dock full wait in a
 # queue.
 #
+# It is based on example 4 of Edward C. Russell, *Building Simulation Models
+# with SIMSCRIPT II.5* (CACI, 1999), with longer unloading times.
+#
 # The model shows how to change a process's timing from outside it: the
 # harbor master `interrupt`s a ship that is unloading, changes the time it has
 # left, and `resume`s it.

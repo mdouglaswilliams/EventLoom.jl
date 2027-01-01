@@ -15,6 +15,9 @@
 # `@select` for either a change of cranes or, with `@else`, the time it needs
 # to finish with the cranes it has.
 #
+# The harbor is based on example 4 of Edward C. Russell, *Building Simulation
+# Models with SIMSCRIPT II.5* (CACI, 1999), with longer unloading times.
+#
 # ## The model
 #
 # | Parameter | Value |
