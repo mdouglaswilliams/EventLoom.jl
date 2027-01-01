@@ -125,7 +125,10 @@ University of Colorado Denver, released under the MIT License.
 The general look and feel of EventLoom's syntax was inspired by SIMSCRIPT II.5,
 a simulation language from CACI. Its implementation was not: none of it is
 based on SIMSCRIPT's. SIMSCRIPT II.5 is described in Edward C. Russell,
-*Building Simulation Models with SIMSCRIPT II.5* (CACI, 1999).
+*Building Simulation Models with SIMSCRIPT II.5* (CACI, 1999). Working
+continuously, with `@work_continuously`, goes back to its extension for
+continuous simulation, described in Abdel-Moaty M. Fayek, *Introduction to
+Combined Discrete-Continuous Simulation Using SIMSCRIPT II.5* (CACI, 2002).
 
 ## Use of AI
 
