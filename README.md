@@ -130,6 +130,11 @@ continuously, with `@work_continuously`, goes back to its extension for
 continuous simulation, described in Abdel-Moaty M. Fayek, *Introduction to
 Combined Discrete-Continuous Simulation Using SIMSCRIPT II.5* (CACI, 2002).
 
+Messages between processes, with `@send`, `@accept` and `@select`, are based on
+the rendezvous of the Ada programming language. It is described in the
+[Ada Reference Manual](http://www.ada-auth.org/standards/22rm/html/RM-TOC.html),
+sections 9.5.2, "Entries and Accept Statements", and 9.7, "Select Statements".
+
 ## Use of AI
 
 EventLoom was developed from SimLynx with the help of
